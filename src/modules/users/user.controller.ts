@@ -19,8 +19,14 @@ class UserController {
     async updateProfile(req: AuthenticatedRequest, res: Response, next: NextFunction): Promise<void> {
         try {
             const userId = req.user!.id;
-            const { email, username } = req.body;
-            const user = await userService.updateProfile(userId, { email, username });
+            const { email, username, firstName, first_name, lastName, last_name } = req.body;
+            const updateData: any = {};
+            if (email !== undefined) updateData.email = email;
+            if (username !== undefined) updateData.username = username;
+            if (firstName !== undefined || first_name !== undefined) updateData.firstName = firstName || first_name;
+            if (lastName !== undefined || last_name !== undefined) updateData.lastName = lastName || last_name;
+
+            const user = await userService.updateProfile(userId, updateData);
             res.status(200).json({
                 status: 'success',
                 user,
