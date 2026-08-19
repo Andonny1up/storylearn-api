@@ -1,0 +1,18 @@
+node_modules/
+dist/                     # Ignora la carpeta donde TypeScript compila a JavaScript
+
+# Variables de entorno
+.env
+
+# Archivos de Prisma autogenerados
+/src/generated/prisma
+
+# Configuraciones de agentes e IDEs
+.agents/
+.claude/
+.windsurf/
+.vscode/                  # Opcional: si usas VS Code para tus configuraciones locales
+
+# Archivos del sistema
+.DS_Store
+Thumbs.db
