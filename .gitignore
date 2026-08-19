@@ -1,6 +1,6 @@
 node_modules/
 dist/                     # Ignora la carpeta donde TypeScript compila a JavaScript
-
+dist/*
 # Variables de entorno
 .env
 

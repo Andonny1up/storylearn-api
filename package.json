@@ -4,7 +4,12 @@
   "main": "index.js",
   "scripts": {
     "test": "echo \"Error: no test specified\" && exit 1",
-    "dev": "tsx watch src/server.ts"
+    "dev": "tsx watch src/server.ts",
+    "build": "prisma generate && tsc",
+    "start": "node dist/server.js"
+  },
+  "overrides": {
+    "deepmerge-ts": "^8.0.0"
   },
   "keywords": [],
   "author": "Andoni Dev",
