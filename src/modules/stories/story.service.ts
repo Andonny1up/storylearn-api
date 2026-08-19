@@ -1,17 +1,41 @@
 import storyRepository from './story.repository';
 import { prisma } from '../../config/database';
+import envs from '../../config/env';
 import AppError from '../../shared/errors/AppError';
 import { Story, StorySegment, Category, Avatar } from '@prisma/client';
 
 class StoryService {
+    private buildFileUrl(path: string | null | undefined): string | null {
+        if (!path) return null;
+        if (path.startsWith('http://') || path.startsWith('https://')) {
+            return path;
+        }
+        const domain = envs.AWS_CUSTOM_DOMAIN || process.env.AWS_S3_CUSTOM_DOMAIN;
+        if (!domain) return path;
+
+        const cleanDomain = domain.startsWith('http')
+            ? domain.replace(/\/+$/, '')
+            : `https://${domain.replace(/\/+$/, '')}`;
+        const cleanPath = path.replace(/^\/+/, '');
+
+        return `${cleanDomain}/${cleanPath}`;
+    }
+
     async getCategories(): Promise<Category[]> {
-        return storyRepository.findAllCategories();
+        const categories = await storyRepository.findAllCategories();
+        return categories.map((cat) => ({
+            ...cat,
+            icon: this.buildFileUrl(cat.icon),
+        }));
     }
 
     async getCategoryBySlug(slug: string): Promise<Category> {
         const category = await storyRepository.findCategoryBySlug(slug);
         if (!category) throw new AppError(404, 'Categoría no encontrada');
-        return category;
+        return {
+            ...category,
+            icon: this.buildFileUrl(category.icon),
+        };
     }
 
     async getAvatars(): Promise<Avatar[]> {
@@ -50,8 +74,17 @@ class StoryService {
 
             return {
                 ...story,
+                thumbnail: this.buildFileUrl(story.thumbnail),
+                category: story.category
+                    ? {
+                          ...story.category,
+                          icon: this.buildFileUrl(story.category.icon),
+                      }
+                    : null,
                 canPlayAudio,
+                can_play_audio: canPlayAudio,
                 isCompleted,
+                is_completed: isCompleted,
             };
         });
     }
@@ -73,9 +106,11 @@ class StoryService {
 
         const segments = story.segments.map((segment) => {
             const showAudio = !story.isLocked || (userId && hasSub);
+            const fullAudioUrl = showAudio ? this.buildFileUrl(segment.audioFile) : null;
             return {
                 ...segment,
-                audioFile: showAudio ? segment.audioFile : null,
+                audioFile: fullAudioUrl,
+                audio_file: fullAudioUrl, // compatibilidad con Django
             };
         });
 
@@ -84,16 +119,27 @@ class StoryService {
             title: story.title,
             description: story.description,
             level: story.level,
-            category: story.category,
+            category: story.category
+                ? {
+                      ...story.category,
+                      icon: this.buildFileUrl(story.category.icon),
+                  }
+                : null,
             durationSeconds: story.durationSeconds,
-            thumbnail: story.thumbnail,
+            duration_seconds: story.durationSeconds,
+            thumbnail: this.buildFileUrl(story.thumbnail),
             isLocked: story.isLocked,
+            is_locked: story.isLocked,
             isActive: story.isActive,
+            is_active: story.isActive,
             createdAt: story.createdAt,
-            updatedAt: story.updatedAt,
+            created_at: story.createdAt,
             canPlayAudio,
+            can_play_audio: canPlayAudio,
             isCompleted,
+            is_completed: isCompleted,
             userProgress: progress,
+            user_progress: progress,
             segments,
         };
     }

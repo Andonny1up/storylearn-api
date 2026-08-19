@@ -23,7 +23,7 @@ export class StoryRepository {
     }
 
     // STORIES
-    async findStories(filters: { level?: string; categoryId?: number; isLocked?: boolean }): Promise<Story[]> {
+    async findStories(filters: { level?: string; categoryId?: number; isLocked?: boolean }): Promise<(Story & { category: Category | null })[]> {
         const whereClause: any = { isActive: true };
         
         if (filters.level) whereClause.level = filters.level;
