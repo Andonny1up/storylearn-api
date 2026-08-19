@@ -1,11 +1,33 @@
 import userRepository from '../users/user.repository';
 import bcrypt from 'bcryptjs';
+import crypto from 'crypto';
 import jwt from 'jsonwebtoken';
 import envs from '../../config/env';
 import AppError from '../../shared/errors/AppError';
 import { User, Prisma } from '@prisma/client';
 
 class AuthService {
+    private async verifyPassword(passwordPlain: string, hashedPassword: string): Promise<boolean> {
+        // Compatibilidad con contraseñas heredadas de Django (pbkdf2_sha256)
+        if (hashedPassword.startsWith('pbkdf2_sha256$')) {
+            const parts = hashedPassword.split('$');
+            if (parts.length !== 4) return false;
+
+            const [, iterationsStr, salt, expectedHash] = parts;
+            if (!iterationsStr || !salt || !expectedHash) return false;
+
+            const iterations = parseInt(iterationsStr, 10);
+            const keyLength = 32; // 32 bytes (256 bits) de Django
+            const derivedKey = crypto.pbkdf2Sync(passwordPlain, salt, iterations, keyLength, 'sha256');
+            const computedHash = derivedKey.toString('base64');
+
+            return computedHash === expectedHash;
+        }
+
+        // Contraseñas creadas con bcrypt en Node.js
+        return bcrypt.compare(passwordPlain, hashedPassword);
+    }
+
     async register(data: Prisma.UserCreateInput): Promise<Omit<User, 'password'>> {
         const existingEmail = await userRepository.findByEmail(data.email);
         if (existingEmail) {
@@ -23,15 +45,21 @@ class AuthService {
         return userWithoutPassword;
     }
 
-    async login(email: string, passwordPlain: string): Promise<{ token: string; user: Omit<User, 'password'> }> {
-        const user = await userRepository.findByEmail(email);
+    async login(identifier: string, passwordPlain: string): Promise<{ token: string; access: string; user: Omit<User, 'password'> }> {
+        const user = await userRepository.findByEmailOrUsername(identifier);
         if (!user) {
             throw new AppError(401, 'Credenciales incorrectas');
         }
 
-        const isValidPassword = await bcrypt.compare(passwordPlain, user.password);
+        const isValidPassword = await this.verifyPassword(passwordPlain, user.password);
         if (!isValidPassword) {
             throw new AppError(401, 'Credenciales incorrectas');
+        }
+
+        // Migración transparente: si la contraseña era de Django, la convertimos a bcrypt
+        if (user.password.startsWith('pbkdf2_sha256$')) {
+            const newBcryptHash = await bcrypt.hash(passwordPlain, 10);
+            await userRepository.update(user.id, { password: newBcryptHash });
         }
 
         const token = jwt.sign(
@@ -41,7 +69,7 @@ class AuthService {
         );
 
         const { password, ...userWithoutPassword } = user;
-        return { token, user: userWithoutPassword };
+        return { token, access: token, user: userWithoutPassword };
     }
 }
 

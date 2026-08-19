@@ -24,11 +24,22 @@ class AuthController {
 
     async login(req: Request, res: Response, next: NextFunction): Promise<void> {
         try {
-            const { email, password } = req.body;
-            const data = await authService.login(email, password);
+            const { email, username, password } = req.body;
+            const identifier = email || username;
+
+            if (!identifier || !password) {
+                res.status(400).json({
+                    status: 'error',
+                    message: 'Correo/usuario y contraseña son requeridos',
+                });
+                return;
+            }
+
+            const data = await authService.login(identifier, password);
             res.status(200).json({
                 status: 'success',
                 token: data.token,
+                access: data.access,
                 user: data.user,
             });
         } catch (error) {
