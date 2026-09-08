@@ -20,7 +20,9 @@ model User {
   password  String
   firstName String?  @default("") @map("first_name")
   lastName  String?  @default("") @map("last_name")
-  isActive  Boolean  @default(true) @map("is_active")
+  isActive    Boolean  @default(true) @map("is_active")
+  isStaff     Boolean  @default(false) @map("is_staff")
+  isSuperuser Boolean  @default(false) @map("is_superuser")
 
   createdAt DateTime @default(now()) @map("created_at")
   updatedAt DateTime @updatedAt @map("updated_at")

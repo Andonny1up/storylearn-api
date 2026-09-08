@@ -13,6 +13,7 @@ const user_routes_1 = __importDefault(require("./modules/users/user.routes"));
 const story_routes_1 = __importDefault(require("./modules/stories/story.routes"));
 const progress_routes_1 = __importDefault(require("./modules/progress/progress.routes"));
 const subscription_routes_1 = __importDefault(require("./modules/subscriptions/subscription.routes"));
+const admin_routes_1 = __importDefault(require("./modules/admin/admin.routes"));
 const app = (0, express_1.default)();
 app.use(express_1.default.json());
 app.use((0, cors_1.default)());
@@ -22,6 +23,7 @@ app.use('/api/users', user_routes_1.default);
 app.use('/api/stories', story_routes_1.default);
 app.use('/api/progress', progress_routes_1.default);
 app.use('/api/subscriptions', subscription_routes_1.default);
+app.use('/api/admin', admin_routes_1.default);
 // Endpoint de Salud
 app.get("/api/health", async (req, res, next) => {
     try {

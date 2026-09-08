@@ -1,31 +1,44 @@
 import { prisma } from "../../config/database";
 import { User, Prisma } from "@prisma/client";
 
+const subscriptionInclude = {
+    subscription: {
+        include: { plan: true },
+    },
+} as const;
+
 class UserRepository {
-    async findByEmail(email: string): Promise<User | null> {
-        return prisma.user.findUnique({ where: { email } });
+    async findByEmail(email: string) {
+        return prisma.user.findUnique({
+            where: { email },
+            include: subscriptionInclude,
+        });
     }
 
-    async findById(id: number): Promise<User | null> {
-        return prisma.user.findUnique({ where: { id } });
+    async findById(id: number) {
+        return prisma.user.findUnique({
+            where: { id },
+            include: subscriptionInclude,
+        });
     }
 
-    async findByEmailOrUsername(identifier: string): Promise<User | null> {
+    async findByEmailOrUsername(identifier: string) {
         return prisma.user.findFirst({
             where: {
                 OR: [
                     { email: identifier },
-                    { username: identifier }
-                ]
-            }
+                    { username: identifier },
+                ],
+            },
+            include: subscriptionInclude,
         });
     }
 
-    async create(data: Prisma.UserCreateInput): Promise<User> {
+    async create(data: Prisma.UserCreateInput) {
         return prisma.user.create({ data });
     }
 
-    async update(id: number, data: Prisma.UserUpdateInput): Promise<User> {
+    async update(id: number, data: Prisma.UserUpdateInput) {
         return prisma.user.update({ where: { id }, data });
     }
 }

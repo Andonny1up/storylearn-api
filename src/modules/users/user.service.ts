@@ -1,23 +1,59 @@
 import userRepository from "./user.repository";
-import { User, Prisma } from "@prisma/client";
+import { Prisma } from "@prisma/client";
 import bcrypt from "bcryptjs";
 import AppError from "../../shared/errors/AppError";
 
-class UserService {
-    async getUserProfile(id: number): Promise<Omit<User, 'password'>> {
-        const user = await userRepository.findById(id);
-        if (!user) throw new AppError(404, "Usuario no encontrado");
-        
-        const { password, ...userWithoutPassword } = user;
-        return userWithoutPassword;
+/** Enriquece la suscripción con campos extra que el frontend necesita */
+function enrichSubscription(subscription: any | null | undefined) {
+    if (!subscription) return null;
+
+    let daysRemaining = 0;
+    if (subscription.endDate) {
+        const diffMs = new Date(subscription.endDate).getTime() - Date.now();
+        daysRemaining = Math.max(0, Math.ceil(diffMs / (1000 * 60 * 60 * 24)));
     }
 
-    async updateProfile(id: number, data: Prisma.UserUpdateInput): Promise<Omit<User, 'password'>> {
-        await this.getUserProfile(id);
+    return {
+        ...subscription,
+        // Alias en snake_case (compat. Django / frontend legado)
+        is_active: subscription.isActive,
+        auto_renew: subscription.autoRenew,
+        start_date: subscription.startDate,
+        end_date: subscription.endDate,
+        payment_id: subscription.paymentId,
+        // Días restantes (ambas variantes)
+        daysRemaining,
+        days_remaining: daysRemaining,
+        // Nombre del plan (ambas variantes)
+        plan_name: subscription.plan?.name ?? null,
+        planName: subscription.plan?.name ?? null,
+    };
+}
+
+class UserService {
+    async getUserProfile(id: number) {
+        const user = await userRepository.findById(id);
+        if (!user) throw new AppError(404, "Usuario no encontrado");
+
+        const { password, ...userWithoutPassword } = user as any;
+
+        return {
+            ...userWithoutPassword,
+            subscription: enrichSubscription(userWithoutPassword.subscription),
+        };
+    }
+
+    async updateProfile(id: number, data: Prisma.UserUpdateInput) {
+        // Verificar que existe antes de actualizar
+        const existing = await userRepository.findById(id);
+        if (!existing) throw new AppError(404, "Usuario no encontrado");
 
         const updatedUser = await userRepository.update(id, data);
-        const { password, ...userWithoutPassword } = updatedUser;
-        return userWithoutPassword;
+        const { password, ...userWithoutPassword } = updatedUser as any;
+        return {
+            ...userWithoutPassword,
+            subscription: enrichSubscription((updatedUser as any).subscription),
+        };
     }
 
     async changePassword(id: number, oldPasswordPlain: string, newPasswordPlain: string): Promise<void> {
