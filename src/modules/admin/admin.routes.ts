@@ -7,6 +7,7 @@ import adminAvatarController from './avatars/admin.avatar.controller';
 import adminStoryController from './stories/admin.story.controller';
 import adminUserController from './users/admin.user.controller';
 import adminSubscriptionController from './subscriptions/admin.subscription.controller';
+import adminRouteController from './routes/admin.route.controller';
 
 const router = Router();
 
@@ -68,5 +69,19 @@ router.delete('/plans/:id', adminSubscriptionController.deletePlan);
 router.get('/subscriptions', adminSubscriptionController.listSubscriptions);
 router.post('/subscriptions/assign', adminSubscriptionController.assignSubscription);
 router.put('/subscriptions/:id', adminSubscriptionController.updateSubscription);
+
+// ====================
+// 🗺️ RUTAS DE APRENDIZAJE (LEARNING PATHS)
+// ====================
+router.get('/routes', adminRouteController.list);
+router.get('/routes/:id', adminRouteController.getById);
+router.post('/routes', adminRouteController.create);
+router.put('/routes/:id', adminRouteController.update);
+router.delete('/routes/:id', adminRouteController.delete);
+
+// Gestión de historias dentro de una ruta
+router.post('/routes/:id/stories', adminRouteController.addStory);
+router.put('/routes/:id/stories/reorder', adminRouteController.reorderStories);
+router.delete('/routes/:id/stories/:storyId', adminRouteController.removeStory);
 
 export default router;

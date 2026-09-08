@@ -11,6 +11,7 @@ import storyRoutes from './modules/stories/story.routes';
 import progressRoutes from './modules/progress/progress.routes';
 import subscriptionRoutes from './modules/subscriptions/subscription.routes';
 import adminRoutes from './modules/admin/admin.routes';
+import routeRoutes from './modules/routes/route.routes';
 
 const app = Express();
 
@@ -23,6 +24,7 @@ app.use('/api/users', userRoutes);
 app.use('/api/stories', storyRoutes);
 app.use('/api/progress', progressRoutes);
 app.use('/api/subscriptions', subscriptionRoutes);
+app.use('/api/routes', routeRoutes);
 app.use('/api/admin', adminRoutes);
 
 // Endpoint de Salud

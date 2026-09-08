@@ -27,8 +27,9 @@ model User {
   createdAt DateTime @default(now()) @map("created_at")
   updatedAt DateTime @updatedAt @map("updated_at")
 
-  progress     UserProgress[]
-  subscription Subscription?
+  progress      UserProgress[]
+  subscription  Subscription?
+  enrolledPaths UserLearningPath[]
 
   @@map("users")
 }
@@ -73,8 +74,9 @@ model Story {
   createdAt DateTime @default(now()) @map("created_at")
   updatedAt DateTime @updatedAt @map("updated_at")
 
-  segments StorySegment[]
-  progress UserProgress[]
+  segments    StorySegment[]
+  progress    UserProgress[]
+  pathStories LearningPathStory[]
 
   @@map("stories")
 }
@@ -150,3 +152,51 @@ model Subscription {
 
   @@map("subscriptions")
 }
+
+// 4. DOMINIO DE RUTAS DE APRENDIZAJE (LEARNING PATHS)
+model LearningPath {
+  id          Int      @id @default(autoincrement())
+  title       String
+  description String   @default("")
+  level       String   @default("A1")
+  thumbnail   String?
+  isActive    Boolean  @default(true) @map("is_active")
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  stories     LearningPathStory[]
+  enrollments UserLearningPath[]
+
+  @@map("learning_paths")
+}
+
+model LearningPathStory {
+  id        Int          @id @default(autoincrement())
+  pathId    Int          @map("path_id")
+  path      LearningPath @relation(fields: [pathId], references: [id], onDelete: Cascade)
+  storyId   Int          @map("story_id")
+  story     Story        @relation(fields: [storyId], references: [id], onDelete: Restrict)
+  order     Int          @default(0)
+  createdAt DateTime     @default(now()) @map("created_at")
+
+  @@unique([pathId, order], map: "uq_learning_path_stories_order")
+  @@unique([pathId, storyId], map: "uq_learning_path_stories_story")
+  @@index([pathId], map: "idx_lps_path_id")
+  @@index([storyId], map: "idx_lps_story_id")
+  @@map("learning_path_stories")
+}
+
+model UserLearningPath {
+  id         Int          @id @default(autoincrement())
+  userId     Int          @map("user_id")
+  user       User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  pathId     Int          @map("path_id")
+  path       LearningPath @relation(fields: [pathId], references: [id], onDelete: Cascade)
+  enrolledAt DateTime     @default(now()) @map("enrolled_at")
+
+  @@unique([userId, pathId], map: "uq_user_learning_paths_user_path")
+  @@index([userId], map: "idx_ulp_user_id")
+  @@index([pathId], map: "idx_ulp_path_id")
+  @@map("user_learning_paths")
+}
+
