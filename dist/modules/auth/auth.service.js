@@ -9,6 +9,28 @@ const crypto_1 = __importDefault(require("crypto"));
 const jsonwebtoken_1 = __importDefault(require("jsonwebtoken"));
 const env_1 = __importDefault(require("../../config/env"));
 const AppError_1 = __importDefault(require("../../shared/errors/AppError"));
+/** Enriquece la suscripción para el frontend (snake_case + days_remaining + plan_name) */
+function enrichSubscription(subscription) {
+    if (!subscription)
+        return null;
+    let daysRemaining = 0;
+    if (subscription.endDate) {
+        const diffMs = new Date(subscription.endDate).getTime() - Date.now();
+        daysRemaining = Math.max(0, Math.ceil(diffMs / (1000 * 60 * 60 * 24)));
+    }
+    return {
+        ...subscription,
+        is_active: subscription.isActive,
+        auto_renew: subscription.autoRenew,
+        start_date: subscription.startDate,
+        end_date: subscription.endDate,
+        payment_id: subscription.paymentId,
+        daysRemaining,
+        days_remaining: daysRemaining,
+        plan_name: subscription.plan?.name ?? null,
+        planName: subscription.plan?.name ?? null,
+    };
+}
 class AuthService {
     async verifyPassword(passwordPlain, hashedPassword) {
         // Compatibilidad con contraseñas heredadas de Django (pbkdf2_sha256)
@@ -57,7 +79,11 @@ class AuthService {
         }
         const token = jsonwebtoken_1.default.sign({ userId: user.id, email: user.email }, env_1.default.JWT_SECRET, { expiresIn: env_1.default.JWT_EXPIRES_IN });
         const { password, ...userWithoutPassword } = user;
-        return { token, access: token, user: userWithoutPassword };
+        const enrichedUser = {
+            ...userWithoutPassword,
+            subscription: enrichSubscription(userWithoutPassword.subscription),
+        };
+        return { token, access: token, user: enrichedUser };
     }
 }
 exports.default = new AuthService();

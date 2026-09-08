@@ -1,21 +1,33 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
 const database_1 = require("../../config/database");
+const subscriptionInclude = {
+    subscription: {
+        include: { plan: true },
+    },
+};
 class UserRepository {
     async findByEmail(email) {
-        return database_1.prisma.user.findUnique({ where: { email } });
+        return database_1.prisma.user.findUnique({
+            where: { email },
+            include: subscriptionInclude,
+        });
     }
     async findById(id) {
-        return database_1.prisma.user.findUnique({ where: { id } });
+        return database_1.prisma.user.findUnique({
+            where: { id },
+            include: subscriptionInclude,
+        });
     }
     async findByEmailOrUsername(identifier) {
         return database_1.prisma.user.findFirst({
             where: {
                 OR: [
                     { email: identifier },
-                    { username: identifier }
-                ]
-            }
+                    { username: identifier },
+                ],
+            },
+            include: subscriptionInclude,
         });
     }
     async create(data) {

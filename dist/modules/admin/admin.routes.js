@@ -11,6 +11,7 @@ const admin_avatar_controller_1 = __importDefault(require("./avatars/admin.avata
 const admin_story_controller_1 = __importDefault(require("./stories/admin.story.controller"));
 const admin_user_controller_1 = __importDefault(require("./users/admin.user.controller"));
 const admin_subscription_controller_1 = __importDefault(require("./subscriptions/admin.subscription.controller"));
+const admin_route_controller_1 = __importDefault(require("./routes/admin.route.controller"));
 const router = (0, express_1.Router)();
 // Todas las rutas bajo /api/admin requieren autenticación de administrador (is_staff o is_superuser)
 router.use(adminGuard_1.adminGuard);
@@ -63,5 +64,17 @@ router.delete('/plans/:id', admin_subscription_controller_1.default.deletePlan);
 router.get('/subscriptions', admin_subscription_controller_1.default.listSubscriptions);
 router.post('/subscriptions/assign', admin_subscription_controller_1.default.assignSubscription);
 router.put('/subscriptions/:id', admin_subscription_controller_1.default.updateSubscription);
+// ====================
+// 🗺️ RUTAS DE APRENDIZAJE (LEARNING PATHS)
+// ====================
+router.get('/routes', admin_route_controller_1.default.list);
+router.get('/routes/:id', admin_route_controller_1.default.getById);
+router.post('/routes', admin_route_controller_1.default.create);
+router.put('/routes/:id', admin_route_controller_1.default.update);
+router.delete('/routes/:id', admin_route_controller_1.default.delete);
+// Gestión de historias dentro de una ruta
+router.post('/routes/:id/stories', admin_route_controller_1.default.addStory);
+router.put('/routes/:id/stories/reorder', admin_route_controller_1.default.reorderStories);
+router.delete('/routes/:id/stories/:storyId', admin_route_controller_1.default.removeStory);
 exports.default = router;
 //# sourceMappingURL=admin.routes.js.map

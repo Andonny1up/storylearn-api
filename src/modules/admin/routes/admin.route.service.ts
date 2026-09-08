@@ -61,20 +61,22 @@ class AdminRouteService {
                 order: s.order,
                 storyId: s.storyId,
                 story_id: s.storyId,
-                story: {
-                    id: s.story.id,
-                    title: s.story.title,
-                    description: s.story.description,
-                    level: s.story.level,
-                    durationSeconds: s.story.durationSeconds,
-                    duration_seconds: s.story.durationSeconds,
-                    thumbnail: s.story.thumbnail,
-                    isLocked: s.story.isLocked,
-                    is_locked: s.story.isLocked,
-                    isActive: s.story.isActive,
-                    is_active: s.story.isActive,
-                    category: s.story.category,
-                },
+                story: s.story
+                    ? {
+                          id: s.story.id,
+                          title: s.story.title,
+                          description: s.story.description,
+                          level: s.story.level,
+                          durationSeconds: s.story.durationSeconds,
+                          duration_seconds: s.story.durationSeconds,
+                          thumbnail: s.story.thumbnail,
+                          isLocked: s.story.isLocked,
+                          is_locked: s.story.isLocked,
+                          isActive: s.story.isActive,
+                          is_active: s.story.isActive,
+                          category: s.story.category,
+                      }
+                    : null,
             })),
         };
     }

@@ -64,7 +64,7 @@ class RouteService {
             const isCompleted = prog?.completed ?? false;
             if (isCompleted) {
                 completedCount++;
-            } else if (!nextStory) {
+            } else if (!nextStory && s.story) {
                 // La primera historia no completada es la sugerida como siguiente
                 nextStory = {
                     id: s.story.id,
@@ -80,18 +80,20 @@ class RouteService {
                 order: s.order,
                 storyId: s.storyId,
                 story_id: s.storyId,
-                story: {
-                    id: s.story.id,
-                    title: s.story.title,
-                    description: s.story.description,
-                    level: s.story.level,
-                    durationSeconds: s.story.durationSeconds,
-                    duration_seconds: s.story.durationSeconds,
-                    thumbnail: s.story.thumbnail,
-                    isLocked: s.story.isLocked,
-                    is_locked: s.story.isLocked,
-                    category: s.story.category,
-                },
+                story: s.story
+                    ? {
+                          id: s.story.id,
+                          title: s.story.title,
+                          description: s.story.description,
+                          level: s.story.level,
+                          durationSeconds: s.story.durationSeconds,
+                          duration_seconds: s.story.durationSeconds,
+                          thumbnail: s.story.thumbnail,
+                          isLocked: s.story.isLocked,
+                          is_locked: s.story.isLocked,
+                          category: s.story.category,
+                      }
+                    : null,
                 progress: {
                     completed: isCompleted,
                     currentSegment: prog?.currentSegment ?? 0,
@@ -162,7 +164,9 @@ class RouteService {
         const allStoryIds: number[] = [];
         for (const up of userPaths) {
             for (const s of up.path.stories) {
-                allStoryIds.push(s.story.id);
+                if (s.story) {
+                    allStoryIds.push(s.story.id);
+                }
             }
         }
 
@@ -179,6 +183,7 @@ class RouteService {
             let nextStory: any = null;
 
             for (const s of up.path.stories) {
+                if (!s.story) continue;
                 const isCompleted = progressMap.get(s.story.id) ?? false;
                 if (isCompleted) {
                     completedStories++;

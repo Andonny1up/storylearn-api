@@ -8,6 +8,8 @@ const client_1 = require("@prisma/client");
 const adapter_pg_1 = require("@prisma/adapter-pg");
 const pg_1 = __importDefault(require("pg"));
 const env_1 = __importDefault(require("./env"));
+// Parser para que PostgreSQL BIGINT (OID 20 de tablas creadas por Django) se convierta a number en JS
+pg_1.default.types.setTypeParser(20, (val) => (val === null ? null : parseInt(val, 10)));
 const pool = new pg_1.default.Pool({ connectionString: env_1.default.DB_URL });
 const adapter = new adapter_pg_1.PrismaPg(pool);
 exports.prisma = new client_1.PrismaClient({ adapter });

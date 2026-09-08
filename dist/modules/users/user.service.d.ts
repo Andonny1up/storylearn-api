@@ -1,7 +1,7 @@
-import { User, Prisma } from "@prisma/client";
+import { Prisma } from "@prisma/client";
 declare class UserService {
-    getUserProfile(id: number): Promise<Omit<User, 'password'>>;
-    updateProfile(id: number, data: Prisma.UserUpdateInput): Promise<Omit<User, 'password'>>;
+    getUserProfile(id: number): Promise<any>;
+    updateProfile(id: number, data: Prisma.UserUpdateInput): Promise<any>;
     changePassword(id: number, oldPasswordPlain: string, newPasswordPlain: string): Promise<void>;
 }
 declare const _default: UserService;
