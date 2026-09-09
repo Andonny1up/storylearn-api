@@ -23,6 +23,31 @@ class AdminStoryService {
         const cleanPath = path.replace(/^\/+/, '');
         return `${cleanDomain}/${cleanPath}`;
     }
+    extractStorageKey(urlOrPath) {
+        if (!urlOrPath)
+            return '';
+        let cleaned = urlOrPath.trim();
+        const domain = env_1.default.AWS_CUSTOM_DOMAIN || process.env.AWS_S3_CUSTOM_DOMAIN;
+        if (domain) {
+            const cleanDomain = domain.replace(/^https?:\/\//, '').replace(/\/+$/, '');
+            const regex = new RegExp(`^https?:\\/\\/${cleanDomain.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\/+(.*)$`, 'i');
+            const match = cleaned.match(regex);
+            if (match && match[1]) {
+                cleaned = match[1];
+            }
+        }
+        return cleaned;
+    }
+    async resolveAudioFile(file, audioInput) {
+        if (file) {
+            const uploadResult = await (0, cloudflare_1.uploadFileToR2)(file.buffer, file.originalname, file.mimetype, 'audio/stories');
+            return uploadResult.key;
+        }
+        if (audioInput && audioInput.trim()) {
+            return this.extractStorageKey(audioInput);
+        }
+        return null;
+    }
     async listStories(filters) {
         const stories = await admin_story_repository_1.default.findAll(filters);
         return stories.map((story) => ({
@@ -64,7 +89,7 @@ class AdminStoryService {
             description: data.description.trim(),
             level: data.level.trim().toUpperCase(),
             durationSeconds: data.durationSeconds || 0,
-            thumbnail: data.thumbnail?.trim() || null,
+            thumbnail: data.thumbnail ? this.extractStorageKey(data.thumbnail) : null,
             isLocked: data.isLocked !== undefined ? Boolean(data.isLocked) : false,
             isActive: data.isActive !== undefined ? Boolean(data.isActive) : true,
         };
@@ -94,7 +119,7 @@ class AdminStoryService {
             updatePayload.level = data.level.trim().toUpperCase();
         }
         if (data.thumbnail !== undefined) {
-            updatePayload.thumbnail = data.thumbnail?.trim() || null;
+            updatePayload.thumbnail = data.thumbnail ? this.extractStorageKey(data.thumbnail) : null;
         }
         if (data.isLocked !== undefined) {
             updatePayload.isLocked = Boolean(data.isLocked);
@@ -143,18 +168,9 @@ class AdminStoryService {
         if (!data.spanishTranslation || !data.spanishTranslation.trim()) {
             throw new AppError_1.default(400, 'La traducción en español es obligatoria');
         }
-        // Resolución del audio: Archivo subido o URL directa
-        let finalAudioPath = '';
-        if (file) {
-            // Opción 1: Subir archivo a Cloudflare R2
-            const uploadResult = await (0, cloudflare_1.uploadFileToR2)(file.buffer, file.originalname, file.mimetype, 'audio/stories');
-            finalAudioPath = uploadResult.key;
-        }
-        else if (data.audioUrl || data.audioFile) {
-            // Opción 2: Usar URL directa existente
-            finalAudioPath = (data.audioUrl || data.audioFile).trim();
-        }
-        else {
+        // Resolución del audio: Archivo subido o URL directa (extrayendo la clave relativa)
+        const finalAudioPath = await this.resolveAudioFile(file, data.audioUrl || data.audioFile);
+        if (!finalAudioPath) {
             throw new AppError_1.default(400, 'Debe adjuntar un archivo de audio o ingresar una URL de audio de Cloudflare R2');
         }
         const order = data.order !== undefined && Number(data.order) > 0
@@ -207,12 +223,9 @@ class AdminStoryService {
             updatePayload.showTranslation = Boolean(data.showTranslation);
         if (data.showAudioControls !== undefined)
             updatePayload.showAudioControls = Boolean(data.showAudioControls);
-        if (file) {
-            const uploadResult = await (0, cloudflare_1.uploadFileToR2)(file.buffer, file.originalname, file.mimetype, 'audio/stories');
-            updatePayload.audioFile = uploadResult.key;
-        }
-        else if (data.audioUrl || data.audioFile) {
-            updatePayload.audioFile = (data.audioUrl || data.audioFile).trim();
+        const resolvedAudio = await this.resolveAudioFile(file, data.audioUrl || data.audioFile);
+        if (resolvedAudio) {
+            updatePayload.audioFile = resolvedAudio;
         }
         if (data.avatarId !== undefined) {
             if (data.avatarId === null) {

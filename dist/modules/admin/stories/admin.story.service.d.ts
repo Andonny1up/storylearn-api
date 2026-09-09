@@ -1,5 +1,7 @@
 declare class AdminStoryService {
     private buildFileUrl;
+    private extractStorageKey;
+    private resolveAudioFile;
     listStories(filters: {
         level?: string;
         categoryId?: number;
