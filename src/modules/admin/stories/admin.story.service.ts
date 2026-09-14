@@ -224,7 +224,7 @@ class AdminStoryService {
             throw new AppError(400, 'Debe adjuntar un archivo de audio o ingresar una URL de audio de Cloudflare R2');
         }
 
-        const order = data.order !== undefined && Number(data.order) > 0
+        const order = data.order !== undefined && data.order !== null && !isNaN(Number(data.order)) && Number(data.order) >= 0
             ? Number(data.order)
             : await adminStoryRepository.getNextOrder(storyId);
 

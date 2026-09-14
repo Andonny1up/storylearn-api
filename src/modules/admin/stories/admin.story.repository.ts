@@ -99,7 +99,7 @@ class AdminStoryRepository {
             orderBy: { order: 'desc' },
             select: { order: true },
         });
-        return lastSegment ? lastSegment.order + 1 : 1;
+        return lastSegment ? lastSegment.order + 1 : 0;
     }
 
     async createSegment(data: Prisma.StorySegmentCreateInput): Promise<StorySegment> {
