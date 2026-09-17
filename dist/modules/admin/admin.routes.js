@@ -39,6 +39,8 @@ router.get('/stories/:id', admin_story_controller_1.default.getStory);
 router.post('/stories', admin_story_controller_1.default.createStory);
 router.put('/stories/:id', admin_story_controller_1.default.updateStory);
 router.delete('/stories/:id', admin_story_controller_1.default.deleteStory);
+// Buscador global de segmentos (para catálogo de audios y reutilización por avatar/texto)
+router.get('/segments', admin_story_controller_1.default.searchSegments);
 // Segmentos de historias (upload de audio en memoria para R2 o link directo)
 router.get('/stories/:id/segments', admin_story_controller_1.default.listSegments);
 router.post('/stories/:id/segments', upload_1.uploadAudio.single('audio_file'), admin_story_controller_1.default.createSegment);

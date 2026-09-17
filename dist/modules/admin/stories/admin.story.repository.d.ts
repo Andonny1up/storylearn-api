@@ -87,6 +87,45 @@ declare class AdminStoryRepository {
     updateSegment(id: number, data: Prisma.StorySegmentUpdateInput): Promise<StorySegment>;
     deleteSegment(id: number): Promise<StorySegment>;
     recalculateStoryDuration(storyId: number): Promise<number>;
+    searchSegments(filters: {
+        avatarId?: number;
+        storyId?: number;
+        search?: string;
+        exactText?: string;
+        limit?: number;
+        page?: number;
+    }): Promise<{
+        total: number;
+        page: number;
+        limit: number;
+        segments: ({
+            avatar: {
+                id: number;
+                name: string;
+                description: string;
+                createdAt: Date;
+            } | null;
+            story: {
+                id: number;
+                level: string;
+                title: string;
+            };
+        } & {
+            id: number;
+            storyId: number;
+            order: number;
+            avatarId: number | null;
+            position: string;
+            englishText: string;
+            spanishTranslation: string;
+            audioFile: string;
+            durationSeconds: number;
+            showEnglish: boolean;
+            showTranslation: boolean;
+            showAudioControls: boolean;
+            createdAt: Date;
+        })[];
+    }>;
 }
 declare const _default: AdminStoryRepository;
 export default _default;

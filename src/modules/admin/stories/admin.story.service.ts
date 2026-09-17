@@ -329,6 +329,28 @@ class AdminStoryService {
 
         return { success: true };
     }
+
+    async searchSegments(filters: {
+        avatarId?: number;
+        storyId?: number;
+        search?: string;
+        exactText?: string;
+        limit?: number;
+        page?: number;
+    }) {
+        const result = await adminStoryRepository.searchSegments(filters);
+
+        return {
+            total: result.total,
+            page: result.page,
+            limit: result.limit,
+            segments: result.segments.map((seg) => ({
+                ...seg,
+                audioFile: this.buildFileUrl(seg.audioFile),
+                audio_file: this.buildFileUrl(seg.audioFile),
+            })),
+        };
+    }
 }
 
 export default new AdminStoryService();

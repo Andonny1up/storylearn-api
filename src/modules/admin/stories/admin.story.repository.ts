@@ -141,6 +141,63 @@ class AdminStoryRepository {
 
         return totalDuration;
     }
+
+    async searchSegments(filters: {
+        avatarId?: number;
+        storyId?: number;
+        search?: string;
+        exactText?: string;
+        limit?: number;
+        page?: number;
+    }) {
+        const whereClause: Prisma.StorySegmentWhereInput = {};
+
+        if (filters.avatarId) {
+            whereClause.avatarId = filters.avatarId;
+        }
+
+        if (filters.storyId) {
+            whereClause.storyId = filters.storyId;
+        }
+
+        if (filters.exactText) {
+            whereClause.englishText = {
+                equals: filters.exactText,
+                mode: 'insensitive',
+            };
+        } else if (filters.search) {
+            whereClause.OR = [
+                { englishText: { contains: filters.search, mode: 'insensitive' } },
+                { spanishTranslation: { contains: filters.search, mode: 'insensitive' } },
+            ];
+        }
+
+        const limit = filters.limit && filters.limit > 0 ? filters.limit : 50;
+        const page = filters.page && filters.page > 0 ? filters.page : 1;
+        const skip = (page - 1) * limit;
+
+        const [total, segments] = await Promise.all([
+            prisma.storySegment.count({ where: whereClause }),
+            prisma.storySegment.findMany({
+                where: whereClause,
+                include: {
+                    avatar: true,
+                    story: {
+                        select: {
+                            id: true,
+                            title: true,
+                            level: true,
+                        },
+                    },
+                },
+                take: limit,
+                skip,
+                orderBy: { id: 'desc' },
+            }),
+        ]);
+
+        return { total, page, limit, segments };
+    }
 }
 
 export default new AdminStoryRepository();

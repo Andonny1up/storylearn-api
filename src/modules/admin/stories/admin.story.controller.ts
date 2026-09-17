@@ -121,6 +121,25 @@ class AdminStoryController {
             next(error);
         }
     }
+
+    async searchSegments(req: Request, res: Response, next: NextFunction): Promise<void> {
+        try {
+            const { avatarId, storyId, search, exactText, limit, page } = req.query;
+
+            const filters: any = {};
+            if (avatarId) filters.avatarId = Number(avatarId);
+            if (storyId) filters.storyId = Number(storyId);
+            if (search) filters.search = String(search).trim();
+            if (exactText) filters.exactText = String(exactText).trim();
+            if (limit) filters.limit = Math.max(1, Math.min(Number(limit), 100));
+            if (page) filters.page = Math.max(1, Number(page));
+
+            const result = await adminStoryService.searchSegments(filters);
+            res.status(200).json({ status: 'success', ...result });
+        } catch (error) {
+            next(error);
+        }
+    }
 }
 
 export default new AdminStoryController();

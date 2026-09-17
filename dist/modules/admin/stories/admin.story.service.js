@@ -253,6 +253,19 @@ class AdminStoryService {
         await admin_story_repository_1.default.recalculateStoryDuration(storyId);
         return { success: true };
     }
+    async searchSegments(filters) {
+        const result = await admin_story_repository_1.default.searchSegments(filters);
+        return {
+            total: result.total,
+            page: result.page,
+            limit: result.limit,
+            segments: result.segments.map((seg) => ({
+                ...seg,
+                audioFile: this.buildFileUrl(seg.audioFile),
+                audio_file: this.buildFileUrl(seg.audioFile),
+            })),
+        };
+    }
 }
 exports.default = new AdminStoryService();
 //# sourceMappingURL=admin.story.service.js.map

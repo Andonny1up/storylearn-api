@@ -208,6 +208,45 @@ declare class AdminStoryService {
     deleteSegment(storyId: number, segmentId: number): Promise<{
         success: boolean;
     }>;
+    searchSegments(filters: {
+        avatarId?: number;
+        storyId?: number;
+        search?: string;
+        exactText?: string;
+        limit?: number;
+        page?: number;
+    }): Promise<{
+        total: number;
+        page: number;
+        limit: number;
+        segments: {
+            id: number;
+            storyId: number;
+            order: number;
+            avatarId: number | null;
+            position: string;
+            englishText: string;
+            spanishTranslation: string;
+            durationSeconds: number;
+            showEnglish: boolean;
+            showTranslation: boolean;
+            showAudioControls: boolean;
+            createdAt: Date;
+            audioFile: string | null;
+            audio_file: string | null;
+            avatar: {
+                id: number;
+                name: string;
+                description: string;
+                createdAt: Date;
+            } | null;
+            story: {
+                id: number;
+                level: string;
+                title: string;
+            };
+        }[];
+    }>;
 }
 declare const _default: AdminStoryService;
 export default _default;

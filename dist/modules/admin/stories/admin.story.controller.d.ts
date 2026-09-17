@@ -9,6 +9,7 @@ declare class AdminStoryController {
     createSegment(req: Request, res: Response, next: NextFunction): Promise<void>;
     updateSegment(req: Request, res: Response, next: NextFunction): Promise<void>;
     deleteSegment(req: Request, res: Response, next: NextFunction): Promise<void>;
+    searchSegments(req: Request, res: Response, next: NextFunction): Promise<void>;
 }
 declare const _default: AdminStoryController;
 export default _default;
