@@ -12,7 +12,7 @@ class AdminAvatarService {
         return avatar;
     }
 
-    async createAvatar(data: { name: string; description?: string }) {
+    async createAvatar(data: { name: string; description?: string; voiceId?: string | null }) {
         if (!data.name || !data.name.trim()) {
             throw new AppError(400, 'El nombre del avatar es obligatorio');
         }
@@ -25,10 +25,11 @@ class AdminAvatarService {
         return adminAvatarRepository.create({
             name: data.name.trim(),
             description: data.description?.trim() || '',
+            voiceId: data.voiceId?.trim() || null,
         });
     }
 
-    async updateAvatar(id: number, data: { name?: string; description?: string }) {
+    async updateAvatar(id: number, data: { name?: string; description?: string; voiceId?: string | null }) {
         const avatar = await adminAvatarRepository.findById(id);
         if (!avatar) throw new AppError(404, 'Avatar no encontrado');
 
@@ -46,6 +47,10 @@ class AdminAvatarService {
 
         if (data.description !== undefined) {
             updatePayload.description = data.description?.trim() || '';
+        }
+
+        if (data.voiceId !== undefined) {
+            updatePayload.voiceId = data.voiceId?.trim() || null;
         }
 
         return adminAvatarRepository.update(id, updatePayload);

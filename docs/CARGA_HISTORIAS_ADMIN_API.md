@@ -154,12 +154,14 @@ Authorization: Bearer <token>
     {
       "id": 1,
       "name": "Sofia",
-      "description": "Store clerk / Assistant"
+      "description": "Store clerk / Assistant",
+      "voiceId": "JBFqnCBsd6RMkjVDRZzb"
     },
     {
       "id": 2,
       "name": "Lucas",
-      "description": "Tourist / Student"
+      "description": "Tourist / Student",
+      "voiceId": null
     }
   ]
 }

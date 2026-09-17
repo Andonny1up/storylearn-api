@@ -23,8 +23,8 @@ class AdminAvatarController {
 
     async create(req: Request, res: Response, next: NextFunction): Promise<void> {
         try {
-            const { name, description } = req.body;
-            const avatar = await adminAvatarService.createAvatar({ name, description });
+            const { name, description, voiceId } = req.body;
+            const avatar = await adminAvatarService.createAvatar({ name, description, voiceId });
             res.status(201).json({ status: 'success', avatar });
         } catch (error) {
             next(error);
@@ -34,8 +34,8 @@ class AdminAvatarController {
     async update(req: Request, res: Response, next: NextFunction): Promise<void> {
         try {
             const id = Number(req.params.id);
-            const { name, description } = req.body;
-            const avatar = await adminAvatarService.updateAvatar(id, { name, description });
+            const { name, description, voiceId } = req.body;
+            const avatar = await adminAvatarService.updateAvatar(id, { name, description, voiceId });
             res.status(200).json({ status: 'success', avatar });
         } catch (error) {
             next(error);

@@ -26,6 +26,7 @@ class AdminAvatarService {
         return admin_avatar_repository_1.default.create({
             name: data.name.trim(),
             description: data.description?.trim() || '',
+            voiceId: data.voiceId?.trim() || null,
         });
     }
     async updateAvatar(id, data) {
@@ -45,6 +46,9 @@ class AdminAvatarService {
         }
         if (data.description !== undefined) {
             updatePayload.description = data.description?.trim() || '';
+        }
+        if (data.voiceId !== undefined) {
+            updatePayload.voiceId = data.voiceId?.trim() || null;
         }
         return admin_avatar_repository_1.default.update(id, updatePayload);
     }

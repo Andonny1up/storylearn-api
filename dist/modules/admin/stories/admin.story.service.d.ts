@@ -71,6 +71,7 @@ declare class AdminStoryService {
                 id: number;
                 name: string;
                 description: string;
+                voiceId: string | null;
                 createdAt: Date;
             } | null;
         }[];
@@ -238,6 +239,7 @@ declare class AdminStoryService {
                 id: number;
                 name: string;
                 description: string;
+                voiceId: string | null;
                 createdAt: Date;
             } | null;
             story: {

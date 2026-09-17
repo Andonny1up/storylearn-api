@@ -45,6 +45,7 @@ declare class AdminStoryRepository {
                 id: number;
                 name: string;
                 description: string;
+                voiceId: string | null;
                 createdAt: Date;
             } | null;
         } & {
@@ -103,6 +104,7 @@ declare class AdminStoryRepository {
                 id: number;
                 name: string;
                 description: string;
+                voiceId: string | null;
                 createdAt: Date;
             } | null;
             story: {
