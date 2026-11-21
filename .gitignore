@@ -1,7 +1,12 @@
 node_modules/
+dist/
 
 # Variables de entorno
 .env
+
+# Respaldos de base de datos
+backups/
+*.dump
 
 # Archivos de Prisma autogenerados
 /src/generated/prisma

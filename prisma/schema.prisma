@@ -27,9 +27,10 @@ model User {
   createdAt DateTime @default(now()) @map("created_at")
   updatedAt DateTime @updatedAt @map("updated_at")
 
-  progress      UserProgress[]
-  subscription  Subscription?
-  enrolledPaths UserLearningPath[]
+  progress            UserProgress[]
+  subscription        Subscription?
+  subscriptionHistory SubscriptionHistory[]
+  enrolledPaths       UserLearningPath[]
 
   @@map("users")
 }
@@ -130,10 +131,26 @@ model Plan {
   hasAiConversation   Boolean        @default(false) @map("has_ai_conversation")
   maxStoriesPerMonth  Int?           @map("max_stories_per_month")
   description         String?
-  createdAt           DateTime       @default(now()) @map("created_at")
+  createdAt           DateTime              @default(now()) @map("created_at")
   subscriptions       Subscription[]
+  subscriptionHistory SubscriptionHistory[]
 
   @@map("plans")
+}
+
+model SubscriptionHistory {
+  id         Int       @id @default(autoincrement())
+  userId     Int       @map("user_id")
+  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  planId     Int?      @map("plan_id")
+  plan       Plan?     @relation(fields: [planId], references: [id], onDelete: SetNull)
+  action     String
+  startDate  DateTime  @default(now()) @map("start_date")
+  endDate    DateTime? @map("end_date")
+  amountPaid Decimal?  @map("amount_paid") @db.Decimal(10, 2)
+  createdAt  DateTime  @default(now()) @map("created_at")
+
+  @@map("subscription_history")
 }
 
 model Subscription {
