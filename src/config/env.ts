@@ -21,7 +21,7 @@ const envs = {
     GOOGLE_CLIENT_ID: process.env.GOOGLE_CLIENT_ID || '',
     // EMAIL: RESEND (PRIMARIO)
     RESEND_API_KEY: process.env.RESEND_API_KEY || '',
-    EMAIL_FROM: process.env.EMAIL_FROM || 'StoryLearn <onboarding@resend.dev>',
+    EMAIL_FROM: process.env.EMAIL_FROM || 'SimpleEnglish <onboarding@resend.dev>',
     // EMAIL: HOSTINGER SMTP (FALLBACK / RESPALDO)
     SMTP_HOST: process.env.SMTP_HOST || 'smtp.hostinger.com',
     SMTP_PORT: Number(process.env.SMTP_PORT || 465),

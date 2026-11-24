@@ -56,7 +56,7 @@ class EmailService {
                 });
 
                 await transporter.sendMail({
-                    from: `"StoryLearn" <${envs.SMTP_USER}>`,
+                    from: `"SimpleEnglish" <${envs.SMTP_USER}>`,
                     to,
                     subject,
                     html,
@@ -84,7 +84,7 @@ class EmailService {
 
         const html = `
         <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 24px; border: 1px solid #e5e7eb; border-radius: 12px;">
-            <h2 style="color: #111827;">¡Bienvenido a StoryLearn, ${name}! 🎉</h2>
+            <h2 style="color: #111827;">¡Bienvenido a SimpleEnglish, ${name}! 🎉</h2>
             <p style="color: #4b5563; font-size: 16px; line-height: 1.5;">
                 Gracias por registrarte. Para activar tu cuenta y empezar a aprender inglés con nuestras historias interactivas, confirma tu correo electrónico haciendo clic en el siguiente botón:
             </p>
@@ -104,7 +104,7 @@ class EmailService {
 
         await this.sendEmail({
             to,
-            subject: 'Verifica tu cuenta en StoryLearn',
+            subject: 'Verifica tu cuenta en SimpleEnglish',
             html,
         });
     }
@@ -117,7 +117,7 @@ class EmailService {
         <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 24px; border: 1px solid #e5e7eb; border-radius: 12px;">
             <h2 style="color: #111827;">Recuperación de contraseña 🔐</h2>
             <p style="color: #4b5563; font-size: 16px; line-height: 1.5;">
-                Hola ${name}, recibimos una solicitud para restablecer tu contraseña en StoryLearn. Haz clic en el siguiente botón para crear una nueva contraseña (este enlace expira en 1 hora):
+                Hola ${name}, recibimos una solicitud para restablecer tu contraseña en SimpleEnglish. Haz clic en el siguiente botón para crear una nueva contraseña (este enlace expira en 1 hora):
             </p>
             <div style="text-align: center; margin: 32px 0;">
                 <a href="${resetUrl}" style="background-color: #2563eb; color: #ffffff; padding: 14px 28px; text-decoration: none; border-radius: 8px; font-weight: bold; font-size: 16px;">
@@ -135,7 +135,7 @@ class EmailService {
 
         await this.sendEmail({
             to,
-            subject: 'Recupera tu contraseña en StoryLearn',
+            subject: 'Recupera tu contraseña en SimpleEnglish',
             html,
         });
     }
