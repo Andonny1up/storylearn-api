@@ -65,6 +65,10 @@ class UserRepository {
     async update(id: number, data: Prisma.UserUpdateInput) {
         return prisma.user.update({ where: { id }, data });
     }
+
+    async delete(id: number) {
+        return prisma.user.delete({ where: { id } });
+    }
 }
 
 export default new UserRepository();

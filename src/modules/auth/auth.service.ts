@@ -83,12 +83,36 @@ class AuthService {
     async register(data: Prisma.UserCreateInput) {
         const existingEmail = await userRepository.findByEmail(data.email);
         if (existingEmail) {
-            throw new AppError(400, 'El correo ya está registrado');
+            // Si nunca verificó su correo y su token ya expiró (24h), liberamos el correo eliminando el registro pendiente
+            const isExpiredUnverified =
+                !existingEmail.emailVerified &&
+                existingEmail.verificationExpires &&
+                new Date(existingEmail.verificationExpires) < new Date();
+
+            if (isExpiredUnverified) {
+                await userRepository.delete(existingEmail.id);
+            } else if (!existingEmail.emailVerified) {
+                throw new AppError(
+                    400,
+                    'Este correo ya está registrado pero aún no ha sido verificado. Revisa tu bandeja de entrada o solicita reenviar el enlace.'
+                );
+            } else {
+                throw new AppError(400, 'El correo ya está registrado');
+            }
         }
 
         const existingUsername = await userRepository.findByEmailOrUsername(data.username);
         if (existingUsername) {
-            throw new AppError(400, 'El nombre de usuario ya está en uso');
+            const isExpiredUnverified =
+                !existingUsername.emailVerified &&
+                existingUsername.verificationExpires &&
+                new Date(existingUsername.verificationExpires) < new Date();
+
+            if (isExpiredUnverified) {
+                await userRepository.delete(existingUsername.id);
+            } else {
+                throw new AppError(400, 'El nombre de usuario ya está en uso');
+            }
         }
 
         const hashedPassword = await bcrypt.hash(data.password, 10);
@@ -122,6 +146,18 @@ class AuthService {
         const isValidPassword = await this.verifyPassword(passwordPlain, user.password);
         if (!isValidPassword) {
             throw new AppError(401, 'Credenciales incorrectas');
+        }
+
+        // Bloquear acceso a cuentas no verificadas (excepto administradores internos)
+        if (!user.emailVerified && !user.isStaff && !user.isSuperuser) {
+            throw new AppError(
+                403,
+                'Debes verificar tu correo electrónico antes de iniciar sesión. Revisa tu bandeja de entrada o solicita un nuevo enlace.'
+            );
+        }
+
+        if (!user.isActive) {
+            throw new AppError(403, 'Esta cuenta de usuario está desactivada');
         }
 
         // Migración transparente: si la contraseña era de Django, la convertimos a bcrypt
