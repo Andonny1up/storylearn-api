@@ -14,15 +14,23 @@ datasource db {
 // Users
 
 model User {
-  id        Int      @id @default(autoincrement())
-  email     String   @unique
-  username  String   @unique
-  password  String
-  firstName String?  @default("") @map("first_name")
-  lastName  String?  @default("") @map("last_name")
-  isActive    Boolean  @default(true) @map("is_active")
-  isStaff     Boolean  @default(false) @map("is_staff")
-  isSuperuser Boolean  @default(false) @map("is_superuser")
+  id          Int     @id @default(autoincrement())
+  email       String  @unique
+  username    String  @unique
+  password    String
+  firstName   String? @default("") @map("first_name")
+  lastName    String? @default("") @map("last_name")
+  isActive    Boolean @default(true) @map("is_active")
+  isStaff     Boolean @default(false) @map("is_staff")
+  isSuperuser Boolean @default(false) @map("is_superuser")
+
+  // Verificación de correo, recuperación de contraseña y Google Auth
+  emailVerified        Boolean   @default(false) @map("email_verified")
+  verificationToken    String?   @map("verification_token")
+  verificationExpires  DateTime? @map("verification_expires")
+  resetPasswordToken   String?   @map("reset_password_token")
+  resetPasswordExpires DateTime? @map("reset_password_expires")
+  googleId             String?   @unique @map("google_id")
 
   createdAt DateTime @default(now()) @map("created_at")
   updatedAt DateTime @updatedAt @map("updated_at")
@@ -123,13 +131,13 @@ model UserProgress {
 
 // 3. DOMINIO DE SUSCRIPCIONES
 model Plan {
-  id                  Int            @id @default(autoincrement())
-  name                String         @unique // "free", "pro", "premium"
-  price               Decimal        @db.Decimal(10, 2)
-  durationDays        Int            @map("duration_days")
-  hasUnlimitedStories Boolean        @default(false) @map("has_unlimited_stories")
-  hasAiConversation   Boolean        @default(false) @map("has_ai_conversation")
-  maxStoriesPerMonth  Int?           @map("max_stories_per_month")
+  id                  Int                   @id @default(autoincrement())
+  name                String                @unique // "free", "pro", "premium"
+  price               Decimal               @db.Decimal(10, 2)
+  durationDays        Int                   @map("duration_days")
+  hasUnlimitedStories Boolean               @default(false) @map("has_unlimited_stories")
+  hasAiConversation   Boolean               @default(false) @map("has_ai_conversation")
+  maxStoriesPerMonth  Int?                  @map("max_stories_per_month")
   description         String?
   createdAt           DateTime              @default(now()) @map("created_at")
   subscriptions       Subscription[]
@@ -217,4 +225,3 @@ model UserLearningPath {
   @@index([pathId], map: "idx_ulp_path_id")
   @@map("user_learning_paths")
 }
-

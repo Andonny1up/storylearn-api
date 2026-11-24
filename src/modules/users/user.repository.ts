@@ -22,6 +22,30 @@ class UserRepository {
         });
     }
 
+    async findByGoogleId(googleId: string) {
+        return prisma.user.findUnique({
+            where: { googleId },
+            include: subscriptionInclude,
+        });
+    }
+
+    async findByVerificationToken(token: string) {
+        return prisma.user.findFirst({
+            where: { verificationToken: token },
+            include: subscriptionInclude,
+        });
+    }
+
+    async findByResetPasswordToken(token: string) {
+        return prisma.user.findFirst({
+            where: {
+                resetPasswordToken: token,
+                resetPasswordExpires: { gt: new Date() },
+            },
+            include: subscriptionInclude,
+        });
+    }
+
     async findByEmailOrUsername(identifier: string) {
         return prisma.user.findFirst({
             where: {

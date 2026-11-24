@@ -2,9 +2,13 @@ import userRepository from '../users/user.repository';
 import bcrypt from 'bcryptjs';
 import crypto from 'crypto';
 import jwt from 'jsonwebtoken';
+import { OAuth2Client } from 'google-auth-library';
 import envs from '../../config/env';
 import AppError from '../../shared/errors/AppError';
+import emailService from '../../shared/services/email.service';
 import { User, Prisma } from '@prisma/client';
+
+const googleClient = new OAuth2Client(envs.GOOGLE_CLIENT_ID);
 
 /** Enriquece la suscripción para el frontend (snake_case + days_remaining + plan_name) */
 function enrichSubscription(subscription: any | null | undefined) {
@@ -28,7 +32,33 @@ function enrichSubscription(subscription: any | null | undefined) {
     };
 }
 
+/** Limpia campos sensibles del usuario antes de enviarlo al cliente */
+function sanitizeUser(user: any) {
+    const {
+        password,
+        verificationToken,
+        verificationExpires,
+        resetPasswordToken,
+        resetPasswordExpires,
+        ...safeUser
+    } = user;
+
+    return {
+        ...safeUser,
+        email_verified: safeUser.emailVerified,
+        subscription: enrichSubscription(safeUser.subscription),
+    };
+}
+
 class AuthService {
+    private signToken(user: { id: number; email: string }): string {
+        return jwt.sign(
+            { userId: user.id, email: user.email },
+            envs.JWT_SECRET as string,
+            { expiresIn: envs.JWT_EXPIRES_IN as any }
+        );
+    }
+
     private async verifyPassword(passwordPlain: string, hashedPassword: string): Promise<boolean> {
         // Compatibilidad con contraseñas heredadas de Django (pbkdf2_sha256)
         if (hashedPassword.startsWith('pbkdf2_sha256$')) {
@@ -50,24 +80,40 @@ class AuthService {
         return bcrypt.compare(passwordPlain, hashedPassword);
     }
 
-    async register(data: Prisma.UserCreateInput): Promise<Omit<User, 'password'>> {
+    async register(data: Prisma.UserCreateInput) {
         const existingEmail = await userRepository.findByEmail(data.email);
         if (existingEmail) {
             throw new AppError(400, 'El correo ya está registrado');
         }
 
+        const existingUsername = await userRepository.findByEmailOrUsername(data.username);
+        if (existingUsername) {
+            throw new AppError(400, 'El nombre de usuario ya está en uso');
+        }
+
         const hashedPassword = await bcrypt.hash(data.password, 10);
-        
+        const verificationToken = crypto.randomBytes(32).toString('hex');
+        const verificationExpires = new Date(Date.now() + 24 * 60 * 60 * 1000); // 24 horas
+
         const newUser = await userRepository.create({
             ...data,
             password: hashedPassword,
+            emailVerified: false,
+            verificationToken,
+            verificationExpires,
         });
 
-        const { password, ...userWithoutPassword } = newUser;
-        return userWithoutPassword;
+        // Enviar correo de verificación (Resend con fallback a Hostinger SMTP)
+        await emailService.sendVerificationEmail(
+            newUser.email,
+            newUser.firstName || newUser.username,
+            verificationToken
+        );
+
+        return sanitizeUser(newUser);
     }
 
-    async login(identifier: string, passwordPlain: string): Promise<{ token: string; access: string; user: Omit<User, 'password'> }> {
+    async login(identifier: string, passwordPlain: string) {
         const user = await userRepository.findByEmailOrUsername(identifier);
         if (!user) {
             throw new AppError(401, 'Credenciales incorrectas');
@@ -84,18 +130,215 @@ class AuthService {
             await userRepository.update(user.id, { password: newBcryptHash });
         }
 
-        const token = jwt.sign(
-            { userId: user.id, email: user.email },
-            envs.JWT_SECRET as string,
-            { expiresIn: envs.JWT_EXPIRES_IN as any }
-        );
+        const token = this.signToken(user);
+        return { token, access: token, user: sanitizeUser(user) };
+    }
 
-        const { password, ...userWithoutPassword } = user as any;
-        const enrichedUser = {
-            ...userWithoutPassword,
-            subscription: enrichSubscription((userWithoutPassword as any).subscription),
+    /**
+     * Verifica el correo electrónico mediante el token enviado por email
+     */
+    async verifyEmail(token: string) {
+        if (!token) {
+            throw new AppError(400, 'Token de verificación requerido');
+        }
+
+        const user = await userRepository.findByVerificationToken(token);
+        if (!user) {
+            throw new AppError(400, 'Token de verificación inválido o ya utilizado');
+        }
+
+        if (user.verificationExpires && new Date(user.verificationExpires) < new Date()) {
+            throw new AppError(400, 'El token de verificación ha expirado. Solicita uno nuevo.');
+        }
+
+        const updatedUser = await userRepository.update(user.id, {
+            emailVerified: true,
+            verificationToken: null,
+            verificationExpires: null,
+        });
+
+        const jwtToken = this.signToken(updatedUser);
+        return {
+            token: jwtToken,
+            access: jwtToken,
+            user: sanitizeUser({ ...user, ...updatedUser }),
         };
-        return { token, access: token, user: enrichedUser };
+    }
+
+    /**
+     * Reenvía el correo de verificación si el usuario aún no ha verificado su cuenta
+     */
+    async resendVerification(email: string) {
+        if (!email) {
+            throw new AppError(400, 'El correo electrónico es requerido');
+        }
+
+        const user = await userRepository.findByEmail(email);
+        if (!user) {
+            // Por seguridad devolvemos éxito genérico para no revelar qué correos existen
+            return;
+        }
+
+        if (user.emailVerified) {
+            throw new AppError(400, 'Este correo ya está verificado');
+        }
+
+        const verificationToken = crypto.randomBytes(32).toString('hex');
+        const verificationExpires = new Date(Date.now() + 24 * 60 * 60 * 1000);
+
+        await userRepository.update(user.id, {
+            verificationToken,
+            verificationExpires,
+        });
+
+        await emailService.sendVerificationEmail(
+            user.email,
+            user.firstName || user.username,
+            verificationToken
+        );
+    }
+
+    /**
+     * Solicita recuperación de contraseña enviando un token con expiración de 1 hora
+     */
+    async forgotPassword(email: string) {
+        if (!email) {
+            throw new AppError(400, 'El correo electrónico es requerido');
+        }
+
+        const user = await userRepository.findByEmail(email);
+        if (!user) {
+            // Respuesta silenciosa por seguridad
+            return;
+        }
+
+        const resetPasswordToken = crypto.randomBytes(32).toString('hex');
+        const resetPasswordExpires = new Date(Date.now() + 60 * 60 * 1000); // 1 hora
+
+        await userRepository.update(user.id, {
+            resetPasswordToken,
+            resetPasswordExpires,
+        });
+
+        await emailService.sendPasswordResetEmail(
+            user.email,
+            user.firstName || user.username,
+            resetPasswordToken
+        );
+    }
+
+    /**
+     * Restablece la contraseña usando el token recibido por correo
+     */
+    async resetPassword(token: string, newPasswordPlain: string) {
+        if (!token || !newPasswordPlain) {
+            throw new AppError(400, 'Token y nueva contraseña requeridos');
+        }
+
+        if (newPasswordPlain.length < 6) {
+            throw new AppError(400, 'La contraseña debe tener al menos 6 caracteres');
+        }
+
+        const user = await userRepository.findByResetPasswordToken(token);
+        if (!user) {
+            throw new AppError(400, 'El enlace de recuperación es inválido o ha expirado');
+        }
+
+        const hashedPassword = await bcrypt.hash(newPasswordPlain, 10);
+
+        await userRepository.update(user.id, {
+            password: hashedPassword,
+            resetPasswordToken: null,
+            resetPasswordExpires: null,
+            emailVerified: true, // Si recibió el correo de reset, su email es válido
+        });
+    }
+
+    /**
+     * Inicio de sesión o registro automático con Google OAuth (1 clic)
+     * Acepta el `credential` (idToken) emitido por Google Identity Services en el frontend
+     */
+    async googleLogin(idToken: string) {
+        if (!idToken) {
+            throw new AppError(400, 'Token de Google requerido');
+        }
+
+        if (!envs.GOOGLE_CLIENT_ID) {
+            throw new AppError(500, 'GOOGLE_CLIENT_ID no está configurado en el servidor');
+        }
+
+        let payload;
+        try {
+            const ticket = await googleClient.verifyIdToken({
+                idToken,
+                audience: envs.GOOGLE_CLIENT_ID,
+            });
+            payload = ticket.getPayload();
+        } catch (error) {
+            throw new AppError(401, 'Token de Google inválido o expirado');
+        }
+
+        if (!payload || !payload.email) {
+            throw new AppError(400, 'No se pudo obtener el correo electrónico de la cuenta de Google');
+        }
+
+        const googleId = payload.sub;
+        const email = payload.email.toLowerCase();
+        const firstName = payload.given_name || '';
+        const lastName = payload.family_name || '';
+
+        // 1. Buscar si ya existe por googleId o por email
+        let user = await userRepository.findByGoogleId(googleId);
+
+        if (!user) {
+            user = await userRepository.findByEmail(email);
+
+            if (user) {
+                // Si el usuario ya existía con correo/contraseña, vinculamos su googleId y marcamos su correo como verificado
+                await userRepository.update(user.id, {
+                    googleId,
+                    emailVerified: true,
+                    verificationToken: null,
+                    verificationExpires: null,
+                });
+                user = await userRepository.findById(user.id);
+            } else {
+                // 2. Si es un usuario nuevo, generamos un username único a partir de su correo
+                const baseUsername = (email.split('@')[0] || 'user').replace(/[^a-zA-Z0-9_]/g, '');
+                let username = baseUsername;
+                const existingUsername = await userRepository.findByEmailOrUsername(username);
+                if (existingUsername) {
+                    username = `${baseUsername}_${crypto.randomBytes(3).toString('hex')}`;
+                }
+
+                // Contraseña aleatoria segura por si la columna es NOT NULL
+                const randomPassword = await bcrypt.hash(crypto.randomBytes(24).toString('hex'), 10);
+
+                const created = await userRepository.create({
+                    email,
+                    username,
+                    password: randomPassword,
+                    firstName,
+                    lastName,
+                    googleId,
+                    emailVerified: true,
+                    isActive: true,
+                });
+
+                user = await userRepository.findById(created.id);
+            }
+        }
+
+        if (!user || !user.isActive) {
+            throw new AppError(403, 'Esta cuenta de usuario está desactivada');
+        }
+
+        const token = this.signToken(user);
+        return {
+            token,
+            access: token,
+            user: sanitizeUser(user),
+        };
     }
 }
 
