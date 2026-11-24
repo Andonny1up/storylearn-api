@@ -59,17 +59,28 @@ class StoryController {
     async listStories(req: Request, res: Response, next: NextFunction): Promise<void> {
         try {
             const userId = getOptionalUserId(req);
-            const { level, categoryId, isLocked } = req.query;
+            const { level, categoryId, isLocked, search, page, limit } = req.query;
 
-            const filters: { level?: string; categoryId?: number; isLocked?: boolean } = {};
+            const filters: {
+                level?: string;
+                categoryId?: number;
+                isLocked?: boolean;
+                search?: string;
+                page?: number;
+                limit?: number;
+            } = {};
             if (level) filters.level = String(level);
             if (categoryId) filters.categoryId = Number(categoryId);
             if (isLocked !== undefined) filters.isLocked = isLocked === 'true';
+            if (search) filters.search = String(search);
+            if (page && Number(page) > 0) filters.page = Math.floor(Number(page));
+            if (limit && Number(limit) > 0) filters.limit = Math.min(50, Math.floor(Number(limit)));
 
-            const stories = await storyService.getStories(filters, userId);
+            const result = await storyService.getStories(filters, userId);
             res.status(200).json({
                 status: 'success',
-                stories,
+                stories: result.stories,
+                pagination: result.pagination,
             });
         } catch (error) {
             next(error);

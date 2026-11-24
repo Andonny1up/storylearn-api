@@ -23,14 +23,38 @@ export class StoryRepository {
     }
 
     // STORIES
-    async findStories(filters: { level?: string; categoryId?: number; isLocked?: boolean }): Promise<(Story & { category: Category | null })[]> {
+    private buildStoriesWhere(filters: { level?: string; categoryId?: number; isLocked?: boolean; search?: string }) {
         const whereClause: any = { isActive: true };
-        
+
         if (filters.level) whereClause.level = filters.level;
         if (filters.categoryId) whereClause.categoryId = filters.categoryId;
         if (filters.isLocked !== undefined) whereClause.isLocked = filters.isLocked;
+        if (filters.search && filters.search.trim()) {
+            const q = filters.search.trim();
+            whereClause.OR = [
+                { title: { contains: q, mode: 'insensitive' } },
+                { description: { contains: q, mode: 'insensitive' } },
+            ];
+        }
+        return whereClause;
+    }
 
-        return prisma.story.findMany({
+    async countStories(filters: { level?: string; categoryId?: number; isLocked?: boolean; search?: string }): Promise<number> {
+        return prisma.story.count({
+            where: this.buildStoriesWhere(filters),
+        });
+    }
+
+    async findStories(filters: {
+        level?: string;
+        categoryId?: number;
+        isLocked?: boolean;
+        search?: string;
+        page?: number;
+        limit?: number;
+    }): Promise<(Story & { category: Category | null })[]> {
+        const whereClause = this.buildStoriesWhere(filters);
+        const queryOptions: any = {
             where: whereClause,
             include: {
                 category: true,
@@ -38,9 +62,16 @@ export class StoryRepository {
             orderBy: [
                 { level: 'asc' },
                 { isLocked: 'asc' },
-                { createdAt: 'desc' }
-            ]
-        });
+                { createdAt: 'desc' },
+            ],
+        };
+
+        if (filters.page && filters.limit) {
+            queryOptions.skip = (filters.page - 1) * filters.limit;
+            queryOptions.take = filters.limit;
+        }
+
+        return prisma.story.findMany(queryOptions) as any;
     }
 
     async findStoryById(id: number): Promise<(Story & { category: Category | null; segments: (StorySegment & { avatar: Avatar | null })[] }) | null> {

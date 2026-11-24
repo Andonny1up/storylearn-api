@@ -55,10 +55,20 @@ class StoryService {
     }
 
     async getStories(
-        filters: { level?: string; categoryId?: number; isLocked?: boolean },
+        filters: {
+            level?: string;
+            categoryId?: number;
+            isLocked?: boolean;
+            search?: string;
+            page?: number;
+            limit?: number;
+        },
         userId?: number
     ) {
-        const stories = await storyRepository.findStories(filters);
+        const [stories, total] = await Promise.all([
+            storyRepository.findStories(filters),
+            storyRepository.countStories(filters),
+        ]);
         const hasSub = await this.checkSubscription(userId);
 
         const progressList = userId
@@ -68,7 +78,7 @@ class StoryService {
             progressList.filter((p) => p.completed).map((p) => p.storyId)
         );
 
-        return stories.map((story) => {
+        const formattedStories = stories.map((story) => {
             const canPlayAudio = !story.isLocked || hasSub;
             const isCompleted = userId ? completedStoryIds.has(story.id) : null;
 
@@ -87,6 +97,21 @@ class StoryService {
                 is_completed: isCompleted,
             };
         });
+
+        const page = filters.page || 1;
+        const limit = filters.limit || total || formattedStories.length;
+        const totalPages = limit > 0 ? Math.ceil(total / limit) : 1;
+
+        return {
+            stories: formattedStories,
+            pagination: {
+                page,
+                limit,
+                total,
+                totalPages,
+                hasMore: Boolean(filters.page && filters.limit && page < totalPages),
+            },
+        };
     }
 
     async getStoryDetail(id: number, userId?: number) {
