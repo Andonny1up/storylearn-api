@@ -168,6 +168,52 @@ class StoryService {
             segments,
         };
     }
+
+    async getAudioFeed(
+        filters: { level?: string; limit?: number },
+        userId?: number
+    ) {
+        const hasSub = await this.checkSubscription(userId);
+        const limit = Math.min(30, Math.max(1, filters.limit || 12));
+
+        // Si tiene suscripción activa, puede ver clips de todas las historias; si no, de las gratuitas
+        let segments = await storyRepository.findFeedSegments({
+            level: filters.level,
+            onlyFree: !hasSub,
+        });
+
+        // Fallback demo: si aún no hay suficientes historias gratuitas en ese nivel, traer muestra pública
+        if (segments.length === 0 && !hasSub) {
+            segments = await storyRepository.findFeedSegments({
+                level: filters.level,
+                onlyFree: false,
+            });
+        }
+
+        // Barajar aleatoriamente (Fisher-Yates)
+        const shuffled = [...segments];
+        for (let i = shuffled.length - 1; i > 0; i--) {
+            const j = Math.floor(Math.random() * (i + 1));
+            const temp = shuffled[i]!;
+            shuffled[i] = shuffled[j]!;
+            shuffled[j] = temp;
+        }
+
+        return shuffled.slice(0, limit).map((seg) => ({
+            id: seg.id,
+            englishText: seg.englishText,
+            spanishTranslation: seg.spanishTranslation,
+            audioUrl: this.buildFileUrl(seg.audioFile),
+            durationSeconds: seg.durationSeconds,
+            avatar: seg.avatar?.name || 'bob',
+            position: seg.position,
+            storyId: seg.storyId,
+            storyTitle: seg.story.title,
+            level: seg.story.level,
+            categoryName: seg.story.category?.name || null,
+            isLockedStory: seg.story.isLocked && !hasSub,
+        }));
+    }
 }
 
 export default new StoryService();

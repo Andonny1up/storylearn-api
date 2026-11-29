@@ -101,6 +101,25 @@ class StoryController {
             next(error);
         }
     }
+
+    async getFeed(req: Request, res: Response, next: NextFunction): Promise<void> {
+        try {
+            const userId = getOptionalUserId(req);
+            const { level, limit } = req.query;
+
+            const filters: { level?: string; limit?: number } = {};
+            if (level) filters.level = String(level);
+            if (limit && Number(limit) > 0) filters.limit = Number(limit);
+
+            const clips = await storyService.getAudioFeed(filters, userId);
+            res.status(200).json({
+                status: 'success',
+                clips,
+            });
+        } catch (error) {
+            next(error);
+        }
+    }
 }
 
 export default new StoryController();

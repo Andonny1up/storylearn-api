@@ -108,6 +108,29 @@ export class StoryRepository {
             }
         }) as any;
     }
+
+    async findFeedSegments(filters: { level?: string | undefined; onlyFree?: boolean | undefined }) {
+        const storyWhere: any = { isActive: true };
+        if (filters.level) storyWhere.level = filters.level;
+        if (filters.onlyFree) storyWhere.isLocked = false;
+
+        return prisma.storySegment.findMany({
+            where: {
+                order: { gt: 0 }, // Saltar audio 0 (título) para mostrar diálogos reales
+                audioFile: { not: '' },
+                story: storyWhere,
+            },
+            include: {
+                avatar: true,
+                story: {
+                    include: {
+                        category: true,
+                    },
+                },
+            },
+            take: 150,
+        });
+    }
 }
 
 export default new StoryRepository();
