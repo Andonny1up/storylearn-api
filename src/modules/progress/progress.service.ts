@@ -13,11 +13,11 @@ class ProgressService {
     }
 
     async getEnglishRankForUser(userId: number, knownXp?: number): Promise<EnglishRankSummary> {
-        const [xp, completedByLevel] = await Promise.all([
+        const [xp, metrics] = await Promise.all([
             knownXp !== undefined ? Promise.resolve(knownXp) : progressRepository.getUserXp(userId),
-            progressRepository.getCompletedStoryCountsByLevel(userId),
+            progressRepository.getLearningMetrics(userId),
         ]);
-        return calculateEnglishRank(xp, completedByLevel);
+        return calculateEnglishRank(xp, metrics.completedByLevel, metrics.listeningSeconds);
     }
 
     async upsertProgress(

@@ -1,16 +1,18 @@
 /**
- * Motor coherente de XP y Puntaje CEFR (escala 0.0 - 10.0) para SimpleEnglish.
+ * Motor Pedagógico de XP (Esfuerzo) y Rango CEFR (Dominio Real) para SimpleEnglish.
  *
- * Reglas pedagógicas y anti-farming:
- * 1. Primera vez completando una historia:
- *    - A1: 50 XP | A2: 75 XP | B1+: 100 XP
- * 2. Repasos posteriores (2.ª vez en adelante):
- *    - 20% del valor base (A1: 10 XP | A2: 15 XP | B1+: 20 XP)
- * 3. Coherencia CEFR (Score 0.0 - 10.0):
- *    - A1 (0.0 – 2.9): 0 a 500 XP
- *    - A2 (3.0 – 5.9): 500 a 1500 XP (requiere al menos 1 historia A2/B1 completada)
- *    - B1 (6.0 – 8.9): 1500 a 3200 XP (requiere al menos 1 historia B1 completada)
- *    - B1+ (9.0 – 10.0): 3200 a 5000 XP (requiere al menos 5 historias B1 completadas)
+ * Separación clave (estándar EdTech):
+ * 1. XP = Constancia y esfuerzo (historias, repasos al 20%, mini-juego Practicar).
+ *    NO infla artificialmente el nivel CEFR.
+ * 2. Puntaje CEFR (0.0 – 10.0) = Basado estrictamente en DOS pilares reales:
+ *    - Pilar A: Historias ÚNICAS completadas del nivel correspondiente (anti-farming).
+ *    - Pilar B: Minutos reales de Input Comprensible (escucha acumulada de historias completadas).
+ *
+ * Bandas CEFR:
+ * - A1 (0.0 – 2.9): hasta 25 historias únicas A1+ Y 60 min de escucha real.
+ * - A2 (3.0 – 5.9): requiere desbloquear A1 + al menos 1 historia A2; avanza hasta 25 historias únicas A2+ Y 180 min de escucha.
+ * - B1 (6.0 – 8.9): requiere desbloquear A2 + al menos 1 historia B1; avanza hasta 25 historias únicas B1+ Y 360 min de escucha.
+ * - B1+ (9.0 – 10.0): dominio intermedio sólido (hasta 600 min de inmersión acumulada).
  */
 
 export type CefrRankCode = 'A1' | 'A2' | 'B1' | 'B1+';
@@ -22,15 +24,19 @@ export interface CompletedByLevel {
 }
 
 export interface EnglishRankSummary {
-    score: number;              // Ej. 3.8 (escala 0.0 a 10.0)
-    maxScore: number;           // 10
-    xp: number;                 // XP total acumulado
-    cefrLevel: CefrRankCode;    // 'A1' | 'A2' | 'B1' | 'B1+'
-    label: string;              // 'Principiante', 'Elemental', 'Intermedio', 'Intermedio Sólido'
+    score: number;                      // Escala 0.0 a 10.0 (1 decimal)
+    maxScore: number;                   // 10
+    xp: number;                         // Esfuerzo acumulado (separado del puntaje CEFR)
+    cefrLevel: CefrRankCode;            // 'A1' | 'A2' | 'B1' | 'B1+'
+    label: string;                      // 'Principiante', 'Elemental', 'Intermedio', 'Intermedio Sólido'
     nextCefrLevel: string | null;
-    progressInBand: number;     // 0 - 100% progreso visual dentro del nivel actual
-    xpForNextBand: number | null;
-    lockedByStoryLevel: string | null; // Mensaje claro si tiene XP suficiente pero le falta completar 1 historia del nivel siguiente
+    progressInBand: number;             // 0 - 100% dentro del nivel actual
+    listeningMinutes: number;           // Minutos reales de escucha acumulados
+    targetListeningMinutes: number;     // Meta de minutos para completar el nivel actual
+    storiesInBand: number;              // Historias únicas completadas que cuentan para el nivel actual
+    targetStoriesInBand: number;        // Meta de historias únicas para el nivel actual
+    requirementHint: string;            // Explicación honesta y clara de qué falta para el siguiente nivel
+    lockedByStoryLevel: string | null;  // Aviso específico si completó los requisitos base pero le falta 1 historia del nivel siguiente
     completedByLevel: CompletedByLevel;
 }
 
@@ -43,44 +49,83 @@ const STORY_BASE_XP: Record<string, number> = {
     C2: 160,
 };
 
-const REPEAT_XP_MULTIPLIER = 0.2; // 20% al repasar una historia ya completada
+const REPEAT_XP_MULTIPLIER = 0.2;
+
+// Metas realistas por nivel CEFR (Input Comprensible + Cobertura de Historias Únicas)
+export const CEFR_TARGETS = {
+    A1_STORIES: 25,
+    A1_MINUTES: 60,     // 1 hora de escucha comprensible
+    A2_STORIES: 25,
+    A2_MINUTES: 180,    // 3 horas acumuladas
+    B1_STORIES: 25,
+    B1_MINUTES: 360,    // 6 horas acumuladas
+    B1_PLUS_MINUTES: 600, // 10 horas acumuladas
+} as const;
 
 export function normalizeCefrBand(level: string | null | undefined): 'A1' | 'A2' | 'B1' {
     const upper = (level || 'A1').toUpperCase().trim();
     if (upper === 'A1') return 'A1';
     if (upper === 'A2') return 'A2';
-    return 'B1'; // B1, B2, C1, C2 cuentan en la banda avanzada actual (B1+)
+    return 'B1';
 }
 
 export function calculateStoryXp(level: string | null | undefined, isFirstCompletion: boolean): number {
     const upper = (level || 'A1').toUpperCase().trim();
     const baseXp = STORY_BASE_XP[upper] ?? 50;
-    if (isFirstCompletion) {
-        return baseXp;
-    }
+    if (isFirstCompletion) return baseXp;
     return Math.max(5, Math.round(baseXp * REPEAT_XP_MULTIPLIER));
 }
 
 export function calculatePracticeGameXp(correctAnswers: number): number {
     const safeCorrect = Math.max(0, Math.min(15, Math.floor(correctAnswers)));
-    return safeCorrect * 2; // +2 XP por acierto (máx. 30 XP por ronda)
+    return safeCorrect * 2;
 }
 
 function roundOneDecimal(value: number): number {
     return Math.round(value * 10) / 10;
 }
 
-export function calculateEnglishRank(xpInput: number, completedByLevel: CompletedByLevel): EnglishRankSummary {
+export function calculateEnglishRank(
+    xpInput: number,
+    completedByLevel: CompletedByLevel,
+    listeningSecondsInput: number
+): EnglishRankSummary {
     const xp = Math.max(0, Math.floor(xpInput || 0));
-    const hasA2OrHigher = completedByLevel.A2 + completedByLevel.B1 >= 1;
-    const hasB1 = completedByLevel.B1 >= 1;
-    const hasB1Mastery = completedByLevel.B1 >= 5;
+    const listeningMinutes = Math.max(0, Math.round((listeningSecondsInput || 0) / 60));
 
-    // Banda A1: 0 - 500 XP -> 0.0 a 2.9
-    if (xp < 500 || !hasA2OrHigher) {
-        const capped = xp >= 500 && !hasA2OrHigher;
-        const ratio = Math.min(1, xp / 500);
-        const score = capped ? 2.9 : roundOneDecimal(ratio * 2.9);
+    const totalUniqueStories = completedByLevel.A1 + completedByLevel.A2 + completedByLevel.B1;
+    const uniqueA2Plus = completedByLevel.A2 + completedByLevel.B1;
+    const uniqueB1Plus = completedByLevel.B1;
+
+    // 1) Banda A1 (0.0 – 2.9)
+    // Progreso limitado por el pilar más bajo: historias únicas (meta 25) y minutos de escucha (meta 60 min)
+    const a1StoriesRatio = Math.min(1, totalUniqueStories / CEFR_TARGETS.A1_STORIES);
+    const a1MinutesRatio = Math.min(1, listeningMinutes / CEFR_TARGETS.A1_MINUTES);
+    const a1Ready = totalUniqueStories >= CEFR_TARGETS.A1_STORIES && listeningMinutes >= CEFR_TARGETS.A1_MINUTES;
+
+    if (!a1Ready || uniqueA2Plus < 1) {
+        const capped = a1Ready && uniqueA2Plus < 1;
+        // Progreso real: ponderación 50/50 pero topeado si uno de los pilares está en 0
+        const combinedRatio = totalUniqueStories === 0
+            ? 0
+            : capped
+            ? 1
+            : Math.min(0.99, (a1StoriesRatio * 0.6 + a1MinutesRatio * 0.4));
+        const score = capped ? 2.9 : roundOneDecimal(combinedRatio * 2.9);
+
+        const missingStories = Math.max(0, CEFR_TARGETS.A1_STORIES - totalUniqueStories);
+        const missingMinutes = Math.max(0, CEFR_TARGETS.A1_MINUTES - listeningMinutes);
+
+        let requirementHint = '';
+        if (capped) {
+            requirementHint = '¡Dominaste A1! Completa al menos 1 historia A2 para subir al rango A2 (3.0+).';
+        } else {
+            const parts: string[] = [];
+            if (missingStories > 0) parts.push(`${missingStories} historia(s) única(s)`);
+            if (missingMinutes > 0) parts.push(`${missingMinutes} min de escucha`);
+            requirementHint = `Para pasar a A2 te faltan ${parts.join(' y ')}.`;
+        }
+
         return {
             score,
             maxScore: 10,
@@ -88,20 +133,46 @@ export function calculateEnglishRank(xpInput: number, completedByLevel: Complete
             cefrLevel: 'A1',
             label: 'Principiante',
             nextCefrLevel: 'A2',
-            progressInBand: Math.round(ratio * 100),
-            xpForNextBand: capped ? 0 : Math.max(0, 500 - xp),
+            progressInBand: Math.round(combinedRatio * 100),
+            listeningMinutes,
+            targetListeningMinutes: CEFR_TARGETS.A1_MINUTES,
+            storiesInBand: totalUniqueStories,
+            targetStoriesInBand: CEFR_TARGETS.A1_STORIES,
+            requirementHint,
             lockedByStoryLevel: capped
-                ? 'Completa al menos 1 historia de nivel A2 para subir a rango A2 (3.0+).'
+                ? 'Completa al menos 1 historia de nivel A2 para desbloquear el rango A2 (3.0+).'
                 : null,
             completedByLevel,
         };
     }
 
-    // Banda A2: 500 - 1500 XP -> 3.0 a 5.9
-    if (xp < 1500 || !hasB1) {
-        const capped = xp >= 1500 && !hasB1;
-        const ratio = Math.min(1, (xp - 500) / 1000);
-        const score = capped ? 5.9 : roundOneDecimal(3.0 + ratio * 2.9);
+    // 2) Banda A2 (3.0 – 5.9)
+    const a2StoriesRatio = Math.min(1, uniqueA2Plus / CEFR_TARGETS.A2_STORIES);
+    const a2MinutesRatio = Math.min(
+        1,
+        Math.max(0, listeningMinutes - CEFR_TARGETS.A1_MINUTES) /
+            (CEFR_TARGETS.A2_MINUTES - CEFR_TARGETS.A1_MINUTES)
+    );
+    const a2Ready = uniqueA2Plus >= CEFR_TARGETS.A2_STORIES && listeningMinutes >= CEFR_TARGETS.A2_MINUTES;
+
+    if (!a2Ready || uniqueB1Plus < 1) {
+        const capped = a2Ready && uniqueB1Plus < 1;
+        const combinedRatio = capped ? 1 : Math.min(0.99, a2StoriesRatio * 0.6 + a2MinutesRatio * 0.4);
+        const score = capped ? 5.9 : roundOneDecimal(3.0 + combinedRatio * 2.9);
+
+        const missingStories = Math.max(0, CEFR_TARGETS.A2_STORIES - uniqueA2Plus);
+        const missingMinutes = Math.max(0, CEFR_TARGETS.A2_MINUTES - listeningMinutes);
+
+        let requirementHint = '';
+        if (capped) {
+            requirementHint = '¡Dominaste A2! Completa al menos 1 historia B1 para subir al rango B1 (6.0+).';
+        } else {
+            const parts: string[] = [];
+            if (missingStories > 0) parts.push(`${missingStories} historia(s) A2+`);
+            if (missingMinutes > 0) parts.push(`${missingMinutes} min de escucha`);
+            requirementHint = `Para pasar a B1 te faltan ${parts.join(' y ')}.`;
+        }
+
         return {
             score,
             maxScore: 10,
@@ -109,21 +180,38 @@ export function calculateEnglishRank(xpInput: number, completedByLevel: Complete
             cefrLevel: 'A2',
             label: 'Elemental',
             nextCefrLevel: 'B1',
-            progressInBand: Math.round(ratio * 100),
-            xpForNextBand: capped ? 0 : Math.max(0, 1500 - xp),
+            progressInBand: Math.round(combinedRatio * 100),
+            listeningMinutes,
+            targetListeningMinutes: CEFR_TARGETS.A2_MINUTES,
+            storiesInBand: uniqueA2Plus,
+            targetStoriesInBand: CEFR_TARGETS.A2_STORIES,
+            requirementHint,
             lockedByStoryLevel: capped
-                ? 'Completa al menos 1 historia de nivel B1 para subir a rango B1 (6.0+).'
+                ? 'Completa al menos 1 historia de nivel B1 para desbloquear el rango B1 (6.0+).'
                 : null,
             completedByLevel,
         };
     }
 
-    // Banda B1: 1500 - 3200 XP -> 6.0 a 8.9
-    if (xp < 3200 || !hasB1Mastery) {
-        const capped = xp >= 3200 && !hasB1Mastery;
-        const ratio = Math.min(1, (xp - 1500) / 1700);
-        const score = capped ? 8.9 : roundOneDecimal(6.0 + ratio * 2.9);
-        const remainingB1 = Math.max(0, 5 - completedByLevel.B1);
+    // 3) Banda B1 (6.0 – 8.9)
+    const b1StoriesRatio = Math.min(1, uniqueB1Plus / CEFR_TARGETS.B1_STORIES);
+    const b1MinutesRatio = Math.min(
+        1,
+        Math.max(0, listeningMinutes - CEFR_TARGETS.A2_MINUTES) /
+            (CEFR_TARGETS.B1_MINUTES - CEFR_TARGETS.A2_MINUTES)
+    );
+    const b1Ready = uniqueB1Plus >= CEFR_TARGETS.B1_STORIES && listeningMinutes >= CEFR_TARGETS.B1_MINUTES;
+
+    if (!b1Ready) {
+        const combinedRatio = Math.min(0.99, b1StoriesRatio * 0.6 + b1MinutesRatio * 0.4);
+        const score = roundOneDecimal(6.0 + combinedRatio * 2.9);
+
+        const missingStories = Math.max(0, CEFR_TARGETS.B1_STORIES - uniqueB1Plus);
+        const missingMinutes = Math.max(0, CEFR_TARGETS.B1_MINUTES - listeningMinutes);
+        const parts: string[] = [];
+        if (missingStories > 0) parts.push(`${missingStories} historia(s) B1`);
+        if (missingMinutes > 0) parts.push(`${missingMinutes} min de escucha`);
+
         return {
             score,
             maxScore: 10,
@@ -131,18 +219,25 @@ export function calculateEnglishRank(xpInput: number, completedByLevel: Complete
             cefrLevel: 'B1',
             label: 'Intermedio',
             nextCefrLevel: 'B1+',
-            progressInBand: Math.round(ratio * 100),
-            xpForNextBand: capped ? 0 : Math.max(0, 3200 - xp),
-            lockedByStoryLevel: capped
-                ? `Completa ${remainingB1} historia(s) más de nivel B1 para alcanzar el dominio B1+ (9.0+).`
-                : null,
+            progressInBand: Math.round(combinedRatio * 100),
+            listeningMinutes,
+            targetListeningMinutes: CEFR_TARGETS.B1_MINUTES,
+            storiesInBand: uniqueB1Plus,
+            targetStoriesInBand: CEFR_TARGETS.B1_STORIES,
+            requirementHint: `Para alcanzar dominio B1+ te faltan ${parts.join(' y ')}.`,
+            lockedByStoryLevel: null,
             completedByLevel,
         };
     }
 
-    // Banda B1+: 3200 - 5000+ XP -> 9.0 a 10.0
-    const ratio = Math.min(1, (xp - 3200) / 1800);
-    const score = Math.min(10.0, roundOneDecimal(9.0 + ratio * 1.0));
+    // 4) Banda B1+ (9.0 – 10.0)
+    const masteryRatio = Math.min(
+        1,
+        Math.max(0, listeningMinutes - CEFR_TARGETS.B1_MINUTES) /
+            (CEFR_TARGETS.B1_PLUS_MINUTES - CEFR_TARGETS.B1_MINUTES)
+    );
+    const score = Math.min(10.0, roundOneDecimal(9.0 + masteryRatio * 1.0));
+
     return {
         score,
         maxScore: 10,
@@ -150,8 +245,15 @@ export function calculateEnglishRank(xpInput: number, completedByLevel: Complete
         cefrLevel: 'B1+',
         label: 'Intermedio Sólido',
         nextCefrLevel: null,
-        progressInBand: Math.round(ratio * 100),
-        xpForNextBand: null,
+        progressInBand: Math.round(masteryRatio * 100),
+        listeningMinutes,
+        targetListeningMinutes: CEFR_TARGETS.B1_PLUS_MINUTES,
+        storiesInBand: uniqueB1Plus,
+        targetStoriesInBand: CEFR_TARGETS.B1_STORIES,
+        requirementHint:
+            score >= 10
+                ? '¡Has alcanzado el máximo dominio intermedio B1+ en SimpleEnglish!'
+                : `Continúa sumando horas de escucha real hacia las ${Math.round(CEFR_TARGETS.B1_PLUS_MINUTES / 60)} horas de inmersión.`,
         lockedByStoryLevel: null,
         completedByLevel,
     };

@@ -32,22 +32,52 @@ export class ProgressRepository {
         });
     }
 
-    async getCompletedStoryCountsByLevel(userId: number): Promise<CompletedByLevel> {
-        const completedRecords = await prisma.userProgress.findMany({
+    async getLearningMetrics(userId: number): Promise<{
+        completedByLevel: CompletedByLevel;
+        listeningSeconds: number;
+    }> {
+        const records = await prisma.userProgress.findMany({
             where: { userId, completed: true },
             select: {
+                timesCompleted: true,
                 story: {
-                    select: { level: true },
+                    select: {
+                        level: true,
+                        durationSeconds: true,
+                        segments: {
+                            select: { durationSeconds: true },
+                        },
+                    },
                 },
             },
         });
 
-        const counts: CompletedByLevel = { A1: 0, A2: 0, B1: 0 };
-        for (const rec of completedRecords) {
+        const completedByLevel: CompletedByLevel = { A1: 0, A2: 0, B1: 0 };
+        let listeningSeconds = 0;
+
+        for (const rec of records) {
             const band = normalizeCefrBand(rec.story?.level);
-            counts[band] += 1;
+            completedByLevel[band] += 1;
+
+            // Usar durationSeconds de la historia, o sumar segmentos si durationSeconds = 0, o fallback conservador 120s (2 min)
+            const segmentsSum = (rec.story?.segments || []).reduce(
+                (acc, s) => acc + (s.durationSeconds || 0),
+                0
+            );
+            const storyDuration =
+                rec.story?.durationSeconds && rec.story.durationSeconds > 0
+                    ? rec.story.durationSeconds
+                    : segmentsSum > 0
+                    ? segmentsSum
+                    : 120;
+
+            const completions = Math.max(1, rec.timesCompleted || 1);
+            // Cada completado real suma duración de escucha (tope razonable de 5 repasos por historia para evitar farming)
+            const effectiveRepeats = Math.min(completions, 5);
+            listeningSeconds += storyDuration * effectiveRepeats;
         }
-        return counts;
+
+        return { completedByLevel, listeningSeconds };
     }
 
     async getUserXp(userId: number): Promise<number> {
