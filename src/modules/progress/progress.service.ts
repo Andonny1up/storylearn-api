@@ -1,10 +1,23 @@
 import progressRepository from './progress.repository';
 import AppError from '../../shared/errors/AppError';
 import { UserProgress } from '@prisma/client';
+import {
+    calculateEnglishRank,
+    calculatePracticeGameXp,
+    type EnglishRankSummary,
+} from '../../shared/utils/englishScore';
 
 class ProgressService {
-    async getMyProgress(userId: number): Promise<UserProgress[]> {
+    async getMyProgress(userId: number) {
         return progressRepository.findProgressByUserId(userId);
+    }
+
+    async getEnglishRankForUser(userId: number, knownXp?: number): Promise<EnglishRankSummary> {
+        const [xp, completedByLevel] = await Promise.all([
+            knownXp !== undefined ? Promise.resolve(knownXp) : progressRepository.getUserXp(userId),
+            progressRepository.getCompletedStoryCountsByLevel(userId),
+        ]);
+        return calculateEnglishRank(xp, completedByLevel);
     }
 
     async upsertProgress(
@@ -12,17 +25,24 @@ class ProgressService {
         storyId: number,
         data: { currentSegment?: number; completed?: boolean }
     ): Promise<UserProgress> {
+        if (data.completed) {
+            const result = await progressRepository.completeStoryWithXp(userId, storyId);
+            return result.progress;
+        }
+
         return progressRepository.upsertProgress(userId, storyId, {
             ...data,
-            timesPlayedIncrement: 1, // Registrar reproducción
+            timesPlayedIncrement: 1,
         });
     }
 
-    async markCompletedByStoryId(userId: number, storyId: number): Promise<UserProgress> {
-        return progressRepository.upsertProgress(userId, storyId, {
-            completed: true,
-            timesPlayedIncrement: 1
-        });
+    async markCompletedByStoryId(userId: number, storyId: number) {
+        const result = await progressRepository.completeStoryWithXp(userId, storyId);
+        const englishRank = await this.getEnglishRankForUser(userId, result.totalXp);
+        return {
+            ...result,
+            englishRank,
+        };
     }
 
     async updateSegment(userId: number, progressId: number, currentSegment: number): Promise<UserProgress> {
@@ -32,19 +52,32 @@ class ProgressService {
 
         return progressRepository.updateProgress(progressId, {
             currentSegment,
-            timesPlayedIncrement: 1
+            timesPlayedIncrement: 1,
         });
     }
 
-    async markCompleted(userId: number, progressId: number): Promise<UserProgress> {
+    async markCompleted(userId: number, progressId: number) {
         const progress = await progressRepository.findProgressById(progressId);
         if (!progress) throw new AppError(404, 'Progreso no encontrado');
         if (progress.userId !== userId) throw new AppError(403, 'No tienes permiso para modificar este progreso');
 
-        return progressRepository.updateProgress(progressId, {
-            completed: true,
-            timesPlayedIncrement: 1
-        });
+        const result = await progressRepository.completeStoryWithXp(userId, progress.storyId);
+        const englishRank = await this.getEnglishRankForUser(userId, result.totalXp);
+        return {
+            ...result,
+            englishRank,
+        };
+    }
+
+    async awardPracticeXp(userId: number, correctAnswers: number) {
+        const xpEarned = calculatePracticeGameXp(correctAnswers);
+        const totalXp = await progressRepository.incrementUserXp(userId, xpEarned);
+        const englishRank = await this.getEnglishRankForUser(userId, totalXp);
+        return {
+            xpEarned,
+            totalXp,
+            englishRank,
+        };
     }
 }
 

@@ -1,4 +1,5 @@
 import userRepository from "./user.repository";
+import progressService from "../progress/progress.service";
 import { Prisma } from "@prisma/client";
 import bcrypt from "bcryptjs";
 import AppError from "../../shared/errors/AppError";
@@ -35,10 +36,13 @@ class UserService {
         const user = await userRepository.findById(id);
         if (!user) throw new AppError(404, "Usuario no encontrado");
 
+        const englishRank = await progressService.getEnglishRankForUser(id, user.xp);
         const { password, ...userWithoutPassword } = user as any;
 
         return {
             ...userWithoutPassword,
+            xp: user.xp,
+            englishRank,
             subscription: enrichSubscription(userWithoutPassword.subscription),
         };
     }

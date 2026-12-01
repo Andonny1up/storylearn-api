@@ -6,10 +6,27 @@ class ProgressController {
     async listProgress(req: AuthenticatedRequest, res: Response, next: NextFunction): Promise<void> {
         try {
             const userId = req.user!.id;
-            const progress = await progressService.getMyProgress(userId);
+            const [progress, englishRank] = await Promise.all([
+                progressService.getMyProgress(userId),
+                progressService.getEnglishRankForUser(userId),
+            ]);
             res.status(200).json({
                 status: 'success',
                 progress,
+                englishRank,
+            });
+        } catch (error) {
+            next(error);
+        }
+    }
+
+    async getMyRank(req: AuthenticatedRequest, res: Response, next: NextFunction): Promise<void> {
+        try {
+            const userId = req.user!.id;
+            const englishRank = await progressService.getEnglishRankForUser(userId);
+            res.status(200).json({
+                status: 'success',
+                englishRank,
             });
         } catch (error) {
             next(error);
@@ -39,12 +56,16 @@ class ProgressController {
     async markCompletedByStoryId(req: AuthenticatedRequest, res: Response, next: NextFunction): Promise<void> {
         try {
             const userId = req.user!.id;
-            const { story_id } = req.body;
+            const storyId = Number(req.body.story_id ?? req.body.storyId);
 
-            const progress = await progressService.markCompletedByStoryId(userId, Number(story_id));
+            const result = await progressService.markCompletedByStoryId(userId, storyId);
             res.status(200).json({
                 status: 'success',
-                progress,
+                progress: result.progress,
+                xpEarned: result.xpEarned,
+                isFirstCompletion: result.isFirstCompletion,
+                totalXp: result.totalXp,
+                englishRank: result.englishRank,
             });
         } catch (error) {
             next(error);
@@ -72,10 +93,31 @@ class ProgressController {
             const userId = req.user!.id;
             const progressId = Number(req.params.id);
 
-            const progress = await progressService.markCompleted(userId, progressId);
+            const result = await progressService.markCompleted(userId, progressId);
             res.status(200).json({
                 status: 'success',
-                progress,
+                progress: result.progress,
+                xpEarned: result.xpEarned,
+                isFirstCompletion: result.isFirstCompletion,
+                totalXp: result.totalXp,
+                englishRank: result.englishRank,
+            });
+        } catch (error) {
+            next(error);
+        }
+    }
+
+    async awardPracticeXp(req: AuthenticatedRequest, res: Response, next: NextFunction): Promise<void> {
+        try {
+            const userId = req.user!.id;
+            const correctAnswers = Number(req.body.correctAnswers ?? req.body.correct_answers ?? 0);
+
+            const result = await progressService.awardPracticeXp(userId, correctAnswers);
+            res.status(200).json({
+                status: 'success',
+                xpEarned: result.xpEarned,
+                totalXp: result.totalXp,
+                englishRank: result.englishRank,
             });
         } catch (error) {
             next(error);

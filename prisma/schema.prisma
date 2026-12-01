@@ -32,6 +32,9 @@ model User {
   resetPasswordExpires DateTime? @map("reset_password_expires")
   googleId             String?   @unique @map("google_id")
 
+  // Gamificación y Progreso CEFR
+  xp                   Int       @default(0)
+
   createdAt DateTime @default(now()) @map("created_at")
   updatedAt DateTime @updatedAt @map("updated_at")
 
@@ -121,6 +124,7 @@ model UserProgress {
   currentSegment Int       @default(0) @map("current_segment")
   completed      Boolean   @default(false)
   timesPlayed    Int       @default(0) @map("times_played")
+  timesCompleted Int       @default(0) @map("times_completed")
   startedAt      DateTime  @default(now()) @map("started_at")
   completedAt    DateTime? @map("completed_at")
   lastAccessed   DateTime  @updatedAt @map("last_accessed")
