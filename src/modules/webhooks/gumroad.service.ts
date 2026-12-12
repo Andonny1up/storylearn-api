@@ -207,6 +207,13 @@ class GumroadWebhookService {
         return prisma.plan.findFirst({ where: { hasUnlimitedStories: true } });
     }
 
+    private isUniqueConstraintError(error: unknown): boolean {
+        return (
+            error instanceof Prisma.PrismaClientKnownRequestError &&
+            error.code === 'P2002'
+        );
+    }
+
     async handlePing(
         payload: Record<string, any>,
         rawBody?: string,
@@ -283,55 +290,63 @@ class GumroadWebhookService {
                     previousSub.providerSubscriptionId === subscriptionId
             );
 
-            await prisma.$transaction(async (tx) => {
-                await tx.subscription.upsert({
-                    where: { userId: user.id },
-                    update: {
-                        planId: plan.id,
-                        startDate: isRenewal ? previousSub!.startDate : now,
-                        endDate,
-                        renewedAt: isRenewal ? now : null,
-                        cancelledAt: null,
-                        isActive: true,
-                        autoRenew: true,
-                        status: 'active',
-                        provider: 'gumroad',
-                        paymentId: saleId,
-                        providerSubscriptionId: subscriptionId,
-                        providerEmail,
-                        manageUrl,
-                    },
-                    create: {
-                        userId: user.id,
-                        planId: plan.id,
-                        startDate: now,
-                        endDate,
-                        isActive: true,
-                        autoRenew: true,
-                        status: 'active',
-                        provider: 'gumroad',
-                        paymentId: saleId,
-                        providerSubscriptionId: subscriptionId,
-                        providerEmail,
-                        manageUrl,
-                    },
-                });
+            try {
+                await prisma.$transaction(async (tx) => {
+                    await tx.subscription.upsert({
+                        where: { userId: user.id },
+                        update: {
+                            planId: plan.id,
+                            startDate: isRenewal ? previousSub!.startDate : now,
+                            endDate,
+                            renewedAt: isRenewal ? now : null,
+                            cancelledAt: null,
+                            isActive: true,
+                            autoRenew: true,
+                            status: 'active',
+                            provider: 'gumroad',
+                            paymentId: saleId,
+                            providerSubscriptionId: subscriptionId,
+                            providerEmail,
+                            manageUrl,
+                        },
+                        create: {
+                            userId: user.id,
+                            planId: plan.id,
+                            startDate: now,
+                            endDate,
+                            isActive: true,
+                            autoRenew: true,
+                            status: 'active',
+                            provider: 'gumroad',
+                            paymentId: saleId,
+                            providerSubscriptionId: subscriptionId,
+                            providerEmail,
+                            manageUrl,
+                        },
+                    });
 
-                await tx.subscriptionHistory.create({
-                    data: {
-                        userId: user.id,
-                        planId: plan.id,
-                        action: isRenewal ? 'renewed' : 'activated',
-                        provider: 'gumroad',
-                        providerEventId,
-                        startDate: now,
-                        endDate,
-                        amountPaid,
-                        currency,
-                        rawPayload: rawJson,
-                    },
+                    await tx.subscriptionHistory.create({
+                        data: {
+                            userId: user.id,
+                            planId: plan.id,
+                            action: isRenewal ? 'renewed' : 'activated',
+                            provider: 'gumroad',
+                            providerEventId,
+                            startDate: now,
+                            endDate,
+                            amountPaid,
+                            currency,
+                            rawPayload: rawJson,
+                        },
+                    });
                 });
-            });
+            } catch (error) {
+                // Si Gumroad envió Ping global + Resource Subscription al mismo milisegundo, el segundo responde 200 duplicado
+                if (this.isUniqueConstraintError(error)) {
+                    return { handled: true, duplicate: true, event, userId: user.id };
+                }
+                throw error;
+            }
 
             // Enviar email de bienvenida en segundo plano (sin demorar el 200 OK a Gumroad)
             if (!isRenewal) {
@@ -358,35 +373,42 @@ class GumroadWebhookService {
                     ? futureEndRaw
                     : existingSub?.endDate ?? null;
 
-            await prisma.$transaction(async (tx) => {
-                if (existingSub) {
-                    // IMPORTANTE: mantenemos isActive=true hasta endDate para respetar los días ya pagados
-                    await tx.subscription.update({
-                        where: { userId: user.id },
+            try {
+                await prisma.$transaction(async (tx) => {
+                    if (existingSub) {
+                        // IMPORTANTE: mantenemos isActive=true hasta endDate para respetar los días ya pagados
+                        await tx.subscription.update({
+                            where: { userId: user.id },
+                            data: {
+                                autoRenew: false,
+                                status: 'cancelled',
+                                cancelledAt: Number.isNaN(cancelledAt.getTime()) ? new Date() : cancelledAt,
+                                ...(resolvedEndDate ? { endDate: resolvedEndDate } : {}),
+                            },
+                        });
+                    }
+
+                    await tx.subscriptionHistory.create({
                         data: {
-                            autoRenew: false,
-                            status: 'cancelled',
-                            cancelledAt: Number.isNaN(cancelledAt.getTime()) ? new Date() : cancelledAt,
-                            ...(resolvedEndDate ? { endDate: resolvedEndDate } : {}),
+                            userId: user.id,
+                            planId: existingSub?.planId ?? null,
+                            action: 'cancelled',
+                            provider: 'gumroad',
+                            providerEventId,
+                            startDate: existingSub?.startDate ?? new Date(),
+                            endDate: resolvedEndDate,
+                            amountPaid: null,
+                            currency,
+                            rawPayload: rawJson,
                         },
                     });
-                }
-
-                await tx.subscriptionHistory.create({
-                    data: {
-                        userId: user.id,
-                        planId: existingSub?.planId ?? null,
-                        action: 'cancelled',
-                        provider: 'gumroad',
-                        providerEventId,
-                        startDate: existingSub?.startDate ?? new Date(),
-                        endDate: resolvedEndDate,
-                        amountPaid: null,
-                        currency,
-                        rawPayload: rawJson,
-                    },
                 });
-            });
+            } catch (error) {
+                if (this.isUniqueConstraintError(error)) {
+                    return { handled: true, duplicate: true, event, userId: user.id };
+                }
+                throw error;
+            }
 
             return { handled: true, event, userId: user.id };
         }
@@ -394,34 +416,41 @@ class GumroadWebhookService {
         if (event === 'subscription_restarted') {
             const existingSub = await prisma.subscription.findUnique({ where: { userId: user.id } });
 
-            await prisma.$transaction(async (tx) => {
-                if (existingSub) {
-                    await tx.subscription.update({
-                        where: { userId: user.id },
+            try {
+                await prisma.$transaction(async (tx) => {
+                    if (existingSub) {
+                        await tx.subscription.update({
+                            where: { userId: user.id },
+                            data: {
+                                isActive: true,
+                                autoRenew: true,
+                                status: 'active',
+                                cancelledAt: null,
+                            },
+                        });
+                    }
+
+                    await tx.subscriptionHistory.create({
                         data: {
-                            isActive: true,
-                            autoRenew: true,
-                            status: 'active',
-                            cancelledAt: null,
+                            userId: user.id,
+                            planId: existingSub?.planId ?? null,
+                            action: 'restarted',
+                            provider: 'gumroad',
+                            providerEventId,
+                            startDate: existingSub?.startDate ?? new Date(),
+                            endDate: existingSub?.endDate ?? null,
+                            amountPaid: null,
+                            currency,
+                            rawPayload: rawJson,
                         },
                     });
-                }
-
-                await tx.subscriptionHistory.create({
-                    data: {
-                        userId: user.id,
-                        planId: existingSub?.planId ?? null,
-                        action: 'restarted',
-                        provider: 'gumroad',
-                        providerEventId,
-                        startDate: existingSub?.startDate ?? new Date(),
-                        endDate: existingSub?.endDate ?? null,
-                        amountPaid: null,
-                        currency,
-                        rawPayload: rawJson,
-                    },
                 });
-            });
+            } catch (error) {
+                if (this.isUniqueConstraintError(error)) {
+                    return { handled: true, duplicate: true, event, userId: user.id };
+                }
+                throw error;
+            }
 
             return { handled: true, event, userId: user.id };
         }
@@ -431,34 +460,41 @@ class GumroadWebhookService {
             const newStatus = event === 'refund' || event === 'dispute' ? 'refunded' : 'expired';
             const now = new Date();
 
-            await prisma.$transaction(async (tx) => {
-                if (existingSub) {
-                    await tx.subscription.update({
-                        where: { userId: user.id },
+            try {
+                await prisma.$transaction(async (tx) => {
+                    if (existingSub) {
+                        await tx.subscription.update({
+                            where: { userId: user.id },
+                            data: {
+                                isActive: false,
+                                autoRenew: false,
+                                status: newStatus,
+                                endDate: now,
+                            },
+                        });
+                    }
+
+                    await tx.subscriptionHistory.create({
                         data: {
-                            isActive: false,
-                            autoRenew: false,
-                            status: newStatus,
+                            userId: user.id,
+                            planId: existingSub?.planId ?? null,
+                            action: newStatus,
+                            provider: 'gumroad',
+                            providerEventId,
+                            startDate: existingSub?.startDate ?? now,
                             endDate: now,
+                            amountPaid,
+                            currency,
+                            rawPayload: rawJson,
                         },
                     });
-                }
-
-                await tx.subscriptionHistory.create({
-                    data: {
-                        userId: user.id,
-                        planId: existingSub?.planId ?? null,
-                        action: newStatus,
-                        provider: 'gumroad',
-                        providerEventId,
-                        startDate: existingSub?.startDate ?? now,
-                        endDate: now,
-                        amountPaid,
-                        currency,
-                        rawPayload: rawJson,
-                    },
                 });
-            });
+            } catch (error) {
+                if (this.isUniqueConstraintError(error)) {
+                    return { handled: true, duplicate: true, event, userId: user.id };
+                }
+                throw error;
+            }
 
             return { handled: true, event, userId: user.id };
         }
