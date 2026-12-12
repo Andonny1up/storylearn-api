@@ -1,6 +1,22 @@
 import routeRepository from './route.repository';
 import AppError from '../../shared/errors/AppError';
 
+const CEFR_LEVEL_ORDER: Record<string, number> = {
+    A1: 1,
+    A2: 2,
+    B1: 3,
+    B2: 4,
+    C1: 5,
+    C2: 6,
+};
+
+function compareByCefrLevel<T extends { level: string; id: number }>(a: T, b: T): number {
+    const rankA = CEFR_LEVEL_ORDER[a.level?.toUpperCase()] ?? 99;
+    const rankB = CEFR_LEVEL_ORDER[b.level?.toUpperCase()] ?? 99;
+    if (rankA !== rankB) return rankA - rankB;
+    return a.id - b.id;
+}
+
 class RouteService {
     async listActiveRoutes(userId?: number) {
         const routes = await routeRepository.findAllActive();
@@ -11,23 +27,25 @@ class RouteService {
             userEnrollmentsSet = new Set(userPaths.map((up) => up.pathId));
         }
 
-        return routes.map((r) => {
-            const isEnrolled = userId ? userEnrollmentsSet.has(r.id) : false;
-            return {
-                id: r.id,
-                title: r.title,
-                description: r.description,
-                level: r.level,
-                thumbnail: r.thumbnail,
-                storiesCount: r._count.stories,
-                stories_count: r._count.stories,
-                enrolledCount: r._count.enrollments,
-                enrolled_count: r._count.enrollments,
-                isEnrolled,
-                is_enrolled: isEnrolled,
-                createdAt: r.createdAt,
-            };
-        });
+        return routes
+            .map((r) => {
+                const isEnrolled = userId ? userEnrollmentsSet.has(r.id) : false;
+                return {
+                    id: r.id,
+                    title: r.title,
+                    description: r.description,
+                    level: r.level,
+                    thumbnail: r.thumbnail,
+                    storiesCount: r._count.stories,
+                    stories_count: r._count.stories,
+                    enrolledCount: r._count.enrollments,
+                    enrolled_count: r._count.enrollments,
+                    isEnrolled,
+                    is_enrolled: isEnrolled,
+                    createdAt: r.createdAt,
+                };
+            })
+            .sort(compareByCefrLevel);
     }
 
     async getRouteDetail(id: number, userId?: number) {
