@@ -79,38 +79,63 @@ class AdminSubscriptionRepository {
     async assignOrUpdateSubscription(
         userId: number,
         planId: number,
-        durationDays: number,
+        durationDays: number | null,
         paymentId?: string
     ) {
         const startDate = new Date();
-        const endDate = new Date(startDate.getTime() + durationDays * 24 * 60 * 60 * 1000);
+        const endDate =
+            durationDays !== null && durationDays > 0
+                ? new Date(startDate.getTime() + durationDays * 24 * 60 * 60 * 1000)
+                : null;
 
-        return prisma.subscription.upsert({
-            where: { userId },
-            update: {
-                planId,
-                startDate,
-                endDate,
-                isActive: true,
-                autoRenew: true,
-                paymentId: paymentId || null,
-                renewedAt: new Date(),
-            },
-            create: {
-                userId,
-                planId,
-                startDate,
-                endDate,
-                isActive: true,
-                autoRenew: true,
-                paymentId: paymentId || null,
-            },
-            include: {
-                user: {
-                    select: { id: true, email: true, username: true },
+        return prisma.$transaction(async (tx) => {
+            const sub = await tx.subscription.upsert({
+                where: { userId },
+                update: {
+                    planId,
+                    startDate,
+                    endDate,
+                    isActive: true,
+                    autoRenew: false,
+                    status: 'active',
+                    provider: 'manual',
+                    cancelledAt: null,
+                    paymentId: paymentId || null,
+                    renewedAt: new Date(),
                 },
-                plan: true,
-            },
+                create: {
+                    userId,
+                    planId,
+                    startDate,
+                    endDate,
+                    isActive: true,
+                    autoRenew: false,
+                    status: 'active',
+                    provider: 'manual',
+                    paymentId: paymentId || null,
+                },
+                include: {
+                    user: {
+                        select: { id: true, email: true, username: true },
+                    },
+                    plan: true,
+                },
+            });
+
+            await tx.subscriptionHistory.create({
+                data: {
+                    userId,
+                    planId,
+                    action: 'manual_grant',
+                    provider: 'manual',
+                    startDate,
+                    endDate,
+                    amountPaid: 0,
+                    currency: 'USD',
+                },
+            });
+
+            return sub;
         });
     }
 

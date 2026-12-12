@@ -136,13 +136,19 @@ model UserProgress {
 // 3. DOMINIO DE SUSCRIPCIONES
 model Plan {
   id                  Int                   @id @default(autoincrement())
-  name                String                @unique // "free", "pro", "premium"
+  name                String                @unique // "free", "pro_monthly", "pro_yearly", "pro", "premium"
+  displayName         String?               @map("display_name")
   price               Decimal               @db.Decimal(10, 2)
   durationDays        Int                   @map("duration_days")
+  billingInterval     String                @default("monthly") @map("billing_interval") // "free" | "monthly" | "yearly" | "lifetime"
   hasUnlimitedStories Boolean               @default(false) @map("has_unlimited_stories")
   hasAiConversation   Boolean               @default(false) @map("has_ai_conversation")
   maxStoriesPerMonth  Int?                  @map("max_stories_per_month")
   description         String?
+  isPublic            Boolean               @default(true) @map("is_public")
+  checkoutUrl         String?               @map("checkout_url")
+  providerProductId   String?               @map("provider_product_id")
+  providerRecurrence  String?               @map("provider_recurrence") // "monthly" | "yearly"
   createdAt           DateTime              @default(now()) @map("created_at")
   subscriptions       Subscription[]
   subscriptionHistory SubscriptionHistory[]
@@ -151,34 +157,44 @@ model Plan {
 }
 
 model SubscriptionHistory {
-  id         Int       @id @default(autoincrement())
-  userId     Int       @map("user_id")
-  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
-  planId     Int?      @map("plan_id")
-  plan       Plan?     @relation(fields: [planId], references: [id], onDelete: SetNull)
-  action     String
-  startDate  DateTime  @default(now()) @map("start_date")
-  endDate    DateTime? @map("end_date")
-  amountPaid Decimal?  @map("amount_paid") @db.Decimal(10, 2)
-  createdAt  DateTime  @default(now()) @map("created_at")
+  id              Int       @id @default(autoincrement())
+  userId          Int       @map("user_id")
+  user            User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  planId          Int?      @map("plan_id")
+  plan            Plan?     @relation(fields: [planId], references: [id], onDelete: SetNull)
+  action          String    // "activated" | "renewed" | "cancelled" | "restarted" | "expired" | "refunded" | "manual_grant"
+  provider        String?   @default("manual")
+  providerEventId String?   @unique @map("provider_event_id")
+  startDate       DateTime  @default(now()) @map("start_date")
+  endDate         DateTime? @map("end_date")
+  amountPaid      Decimal?  @map("amount_paid") @db.Decimal(10, 2)
+  currency        String?   @default("USD")
+  rawPayload      Json?     @map("raw_payload")
+  createdAt       DateTime  @default(now()) @map("created_at")
 
   @@map("subscription_history")
 }
 
 model Subscription {
-  id        Int       @id @default(autoincrement())
-  userId    Int       @unique @map("user_id")
-  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
-  planId    Int?      @map("plan_id")
-  plan      Plan?     @relation(fields: [planId], references: [id], onDelete: SetNull)
-  startDate DateTime  @default(now()) @map("start_date")
-  endDate   DateTime? @map("end_date")
-  renewedAt DateTime? @map("renewed_at")
-  isActive  Boolean   @default(true) @map("is_active")
-  autoRenew Boolean   @default(true) @map("auto_renew")
-  paymentId String?   @map("payment_id")
-  createdAt DateTime  @default(now()) @map("created_at")
-  updatedAt DateTime  @updatedAt @map("updated_at")
+  id                     Int       @id @default(autoincrement())
+  userId                 Int       @unique @map("user_id")
+  user                   User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  planId                 Int?      @map("plan_id")
+  plan                   Plan?     @relation(fields: [planId], references: [id], onDelete: SetNull)
+  startDate              DateTime  @default(now()) @map("start_date")
+  endDate                DateTime? @map("end_date")
+  renewedAt              DateTime? @map("renewed_at")
+  cancelledAt            DateTime? @map("cancelled_at")
+  isActive               Boolean   @default(true) @map("is_active")
+  autoRenew              Boolean   @default(true) @map("auto_renew")
+  status                 String    @default("active") // "active" | "cancelled" | "expired" | "refunded"
+  provider               String    @default("manual") // "manual" | "gumroad"
+  paymentId              String?   @map("payment_id")
+  providerSubscriptionId String?   @unique @map("provider_subscription_id")
+  providerEmail          String?   @map("provider_email")
+  manageUrl              String?   @map("manage_url")
+  createdAt              DateTime  @default(now()) @map("created_at")
+  updatedAt              DateTime  @updatedAt @map("updated_at")
 
   @@map("subscriptions")
 }

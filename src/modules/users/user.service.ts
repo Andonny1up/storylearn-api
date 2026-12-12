@@ -1,5 +1,7 @@
 import userRepository from "./user.repository";
 import progressService from "../progress/progress.service";
+import envs from "../../config/env";
+import { evaluateProAccess } from "../../shared/utils/proAccess";
 import { Prisma } from "@prisma/client";
 import bcrypt from "bcryptjs";
 import AppError from "../../shared/errors/AppError";
@@ -8,11 +10,15 @@ import AppError from "../../shared/errors/AppError";
 function enrichSubscription(subscription: any | null | undefined) {
     if (!subscription) return null;
 
-    let daysRemaining = 0;
+    let daysRemaining: number | null = null;
     if (subscription.endDate) {
         const diffMs = new Date(subscription.endDate).getTime() - Date.now();
         daysRemaining = Math.max(0, Math.ceil(diffMs / (1000 * 60 * 60 * 24)));
     }
+
+    const manageUrl =
+        subscription.manageUrl ||
+        (subscription.provider === "gumroad" ? envs.GUMROAD_MANAGE_FALLBACK_URL : null);
 
     return {
         ...subscription,
@@ -21,13 +27,19 @@ function enrichSubscription(subscription: any | null | undefined) {
         auto_renew: subscription.autoRenew,
         start_date: subscription.startDate,
         end_date: subscription.endDate,
+        cancelled_at: subscription.cancelledAt ?? null,
         payment_id: subscription.paymentId,
-        // Días restantes (ambas variantes)
+        provider: subscription.provider ?? "manual",
+        status: subscription.status ?? (subscription.isActive ? "active" : "expired"),
+        manageUrl,
+        manage_url: manageUrl,
+        // Días restantes (ambas variantes; null = vitalicia)
         daysRemaining,
         days_remaining: daysRemaining,
         // Nombre del plan (ambas variantes)
         plan_name: subscription.plan?.name ?? null,
         planName: subscription.plan?.name ?? null,
+        displayName: subscription.plan?.displayName ?? subscription.plan?.name ?? null,
     };
 }
 
@@ -38,11 +50,14 @@ class UserService {
 
         const englishRank = await progressService.getEnglishRankForUser(id, user.xp);
         const { password, ...userWithoutPassword } = user as any;
+        const proAccess = evaluateProAccess(user, (user as any).subscription);
 
         return {
             ...userWithoutPassword,
             xp: user.xp,
             englishRank,
+            isPro: proAccess.isPro,
+            proAccess,
             subscription: enrichSubscription(userWithoutPassword.subscription),
         };
     }
@@ -54,8 +69,11 @@ class UserService {
 
         const updatedUser = await userRepository.update(id, data);
         const { password, ...userWithoutPassword } = updatedUser as any;
+        const proAccess = evaluateProAccess(updatedUser, (updatedUser as any).subscription);
         return {
             ...userWithoutPassword,
+            isPro: proAccess.isPro,
+            proAccess,
             subscription: enrichSubscription((updatedUser as any).subscription),
         };
     }

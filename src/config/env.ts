@@ -28,6 +28,14 @@ const envs = {
     SMTP_SECURE: process.env.SMTP_SECURE !== 'false',
     SMTP_USER: process.env.SMTP_USER || '',
     SMTP_PASSWORD: process.env.SMTP_PASSWORD || '',
+    // PAGOS: GUMROAD (MERCHANT OF RECORD)
+    GUMROAD_SELLER_ID: process.env.GUMROAD_SELLER_ID || '',
+    GUMROAD_ACCESS_TOKEN: process.env.GUMROAD_ACCESS_TOKEN || '',
+    GUMROAD_WEBHOOK_SECRET: process.env.GUMROAD_WEBHOOK_SECRET || '',
+    GUMROAD_PRODUCT_ID: process.env.GUMROAD_PRODUCT_ID || '',
+    GUMROAD_CHECKOUT_URL_MONTHLY: process.env.GUMROAD_CHECKOUT_URL_MONTHLY || '',
+    GUMROAD_CHECKOUT_URL_YEARLY: process.env.GUMROAD_CHECKOUT_URL_YEARLY || '',
+    GUMROAD_MANAGE_FALLBACK_URL: process.env.GUMROAD_MANAGE_FALLBACK_URL || 'https://app.gumroad.com/library',
 };
 
 export default envs;

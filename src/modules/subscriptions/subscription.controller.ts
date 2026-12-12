@@ -5,7 +5,9 @@ import subscriptionService from './subscription.service';
 class SubscriptionController {
     async listPlans(req: Request, res: Response, next: NextFunction): Promise<void> {
         try {
-            const plans = await subscriptionService.getPlans();
+            const authReq = req as AuthenticatedRequest;
+            const user = authReq.user ? { id: authReq.user.id, email: authReq.user.email } : null;
+            const plans = await subscriptionService.getPlans(user);
             res.status(200).json({
                 status: 'success',
                 plans,
@@ -18,51 +20,31 @@ class SubscriptionController {
     async getMySubscription(req: AuthenticatedRequest, res: Response, next: NextFunction): Promise<void> {
         try {
             const userId = req.user!.id;
-            const subscription = await subscriptionService.getMySubscription(userId);
+            const data = await subscriptionService.getMySubscriptionStatus(userId);
             res.status(200).json({
                 status: 'success',
-                subscription,
+                ...data,
             });
         } catch (error) {
             next(error);
         }
     }
 
-    async createSubscription(req: AuthenticatedRequest, res: Response, next: NextFunction): Promise<void> {
-        try {
-            const userId = req.user!.id;
-            const { plan_id, payment_id } = req.body;
-
-            const subscription = await subscriptionService.createSubscription(userId, Number(plan_id), payment_id);
-            res.status(201).json({
-                status: 'success',
-                subscription,
-            });
-        } catch (error) {
-            next(error);
-        }
-    }
-
-    async renew(req: AuthenticatedRequest, res: Response, next: NextFunction): Promise<void> {
-        try {
-            const userId = req.user!.id;
-            const subscription = await subscriptionService.renew(userId);
-            res.status(200).json({
-                status: 'success',
-                subscription,
-            });
-        } catch (error) {
-            next(error);
-        }
+    async blockDirectSelfActivation(_req: AuthenticatedRequest, res: Response): Promise<void> {
+        res.status(403).json({
+            status: 'error',
+            message:
+                'Las suscripciones Pro solo se activan automáticamente tras confirmar el pago en Gumroad.',
+        });
     }
 
     async cancel(req: AuthenticatedRequest, res: Response, next: NextFunction): Promise<void> {
         try {
             const userId = req.user!.id;
-            await subscriptionService.cancel(userId);
+            const result = await subscriptionService.getManageOrCancelInfo(userId);
             res.status(200).json({
                 status: 'success',
-                message: 'Suscripción cancelada exitosamente',
+                ...result,
             });
         } catch (error) {
             next(error);

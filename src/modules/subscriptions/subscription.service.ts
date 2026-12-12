@@ -1,63 +1,126 @@
 import subscriptionRepository from './subscription.repository';
+import envs from '../../config/env';
 import AppError from '../../shared/errors/AppError';
+import { buildGumroadCheckoutUrl, evaluateProAccess } from '../../shared/utils/proAccess';
 import { Plan, Subscription } from '@prisma/client';
 
 class SubscriptionService {
-    async getPlans(): Promise<Plan[]> {
-        return subscriptionRepository.findAllPlans();
+    private resolvePlanBaseCheckoutUrl(plan: Plan): string | null {
+        if (plan.checkoutUrl && plan.checkoutUrl.trim()) {
+            return plan.checkoutUrl.trim();
+        }
+        if (plan.billingInterval === 'monthly' || plan.name === 'pro_monthly') {
+            return envs.GUMROAD_CHECKOUT_URL_MONTHLY || null;
+        }
+        if (plan.billingInterval === 'yearly' || plan.name === 'pro_yearly') {
+            return envs.GUMROAD_CHECKOUT_URL_YEARLY || null;
+        }
+        return null;
     }
 
     private formatSubscription(sub: Subscription & { plan?: Plan | null }) {
-        let daysRemaining = 0;
+        let daysRemaining: number | null = null;
         if (sub.endDate) {
-            const diffMs = new Date(sub.endDate).getTime() - new Date().getTime();
+            const diffMs = new Date(sub.endDate).getTime() - Date.now();
             daysRemaining = Math.max(0, Math.ceil(diffMs / (1000 * 60 * 60 * 24)));
         }
+
+        const manageUrl =
+            sub.manageUrl ||
+            (sub.provider === 'gumroad' ? envs.GUMROAD_MANAGE_FALLBACK_URL : null);
+
         return {
             ...sub,
+            is_active: sub.isActive,
+            auto_renew: sub.autoRenew,
+            start_date: sub.startDate,
+            end_date: sub.endDate,
+            cancelled_at: sub.cancelledAt,
+            payment_id: sub.paymentId,
+            manageUrl,
+            manage_url: manageUrl,
             daysRemaining,
             days_remaining: daysRemaining,
+            plan_name: sub.plan?.name ?? null,
+            planName: sub.plan?.name ?? null,
+            displayName: sub.plan?.displayName ?? sub.plan?.name ?? null,
         };
     }
 
-    async getMySubscription(userId: number) {
-        const sub = await subscriptionRepository.findSubscriptionByUserId(userId);
-        if (!sub) throw new AppError(404, 'El usuario no tiene una suscripción activa');
-        return this.formatSubscription(sub);
+    async getPlans(user?: { id: number; email: string } | null) {
+        const plans = await subscriptionRepository.findPublicPlans();
+        return plans.map((plan) => {
+            const baseUrl = this.resolvePlanBaseCheckoutUrl(plan);
+            return {
+                ...plan,
+                price: Number(plan.price),
+                checkoutUrl: buildGumroadCheckoutUrl(baseUrl, user),
+                isCheckoutConfigured: Boolean(baseUrl),
+            };
+        });
     }
 
-    async createSubscription(userId: number, planId: number, paymentId?: string) {
-        const plan = await subscriptionRepository.findPlanById(planId);
-        if (!plan) throw new AppError(404, 'Plan no encontrado');
+    async getMySubscriptionStatus(userId: number) {
+        const user = await subscriptionRepository.findUserForSubscription(userId);
+        if (!user) throw new AppError(404, 'Usuario no encontrado');
 
-        const sub = await subscriptionRepository.createOrUpdateSubscription(
-            userId,
-            planId,
-            plan.durationDays,
-            paymentId
-        );
-        return this.formatSubscription(sub);
+        const proAccess = evaluateProAccess(user, user.subscription);
+        const plans = await this.getPlans({ id: user.id, email: user.email });
+
+        const monthlyPlan = plans.find((p) => p.name === 'pro_monthly' || p.billingInterval === 'monthly') || null;
+        const yearlyPlan = plans.find((p) => p.name === 'pro_yearly' || p.billingInterval === 'yearly') || null;
+
+        const formattedSub = user.subscription ? this.formatSubscription(user.subscription) : null;
+        const manageUrl =
+            formattedSub?.manageUrl ||
+            (user.subscription?.provider === 'gumroad' ? envs.GUMROAD_MANAGE_FALLBACK_URL : null);
+
+        return {
+            isPro: proAccess.isPro,
+            proAccess,
+            subscription: formattedSub,
+            manageUrl,
+            plans,
+            checkoutLinks: {
+                monthly: monthlyPlan?.checkoutUrl || buildGumroadCheckoutUrl(envs.GUMROAD_CHECKOUT_URL_MONTHLY, { id: user.id, email: user.email }),
+                yearly: yearlyPlan?.checkoutUrl || buildGumroadCheckoutUrl(envs.GUMROAD_CHECKOUT_URL_YEARLY, { id: user.id, email: user.email }),
+            },
+        };
     }
 
-    async renew(userId: number) {
-        const sub = await subscriptionRepository.findSubscriptionByUserId(userId);
-        if (!sub) throw new AppError(404, 'El usuario no tiene suscripción');
-        if (!sub.autoRenew) throw new AppError(400, 'La renovación automática está deshabilitada');
-        if (!sub.planId) throw new AppError(400, 'La suscripción no tiene un plan asignado');
+    async getManageOrCancelInfo(userId: number) {
+        const user = await subscriptionRepository.findUserForSubscription(userId);
+        if (!user) throw new AppError(404, 'Usuario no encontrado');
 
-        const plan = await subscriptionRepository.findPlanById(sub.planId);
-        if (!plan) throw new AppError(404, 'Plan de la suscripción no encontrado');
+        if (user.isStaff || user.isSuperuser) {
+            return {
+                action: 'none',
+                manageUrl: null,
+                message: 'Tu cuenta tiene acceso Staff / Fundador gratuito sin cobros recurrentes.',
+            };
+        }
 
-        const renewedSub = await subscriptionRepository.renewSubscription(userId, plan.durationDays);
-        return this.formatSubscription(renewedSub);
-    }
+        const sub = user.subscription;
+        if (!sub || !sub.isActive) {
+            throw new AppError(404, 'No tienes una suscripción activa para cancelar.');
+        }
 
-    async cancel(userId: number) {
-        const sub = await subscriptionRepository.findSubscriptionByUserId(userId);
-        if (!sub) throw new AppError(404, 'El usuario no tiene suscripción');
+        if (sub.provider === 'gumroad') {
+            const manageUrl = sub.manageUrl || envs.GUMROAD_MANAGE_FALLBACK_URL;
+            return {
+                action: 'redirect_gumroad',
+                manageUrl,
+                message:
+                    'Para evitar cobros futuros de forma segura, gestiona o cancela tu renovación directamente en Gumroad. Conservarás tu acceso Pro hasta el final de tu periodo pagado.',
+            };
+        }
 
-        const cancelledSub = await subscriptionRepository.cancelSubscription(userId);
-        return this.formatSubscription(cancelledSub);
+        return {
+            action: 'manual_support',
+            manageUrl: null,
+            message:
+                'Tu acceso actual es una suscripción de cortesía gestionada manualmente (sin cobro automático).',
+        };
     }
 }
 

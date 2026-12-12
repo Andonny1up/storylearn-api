@@ -139,6 +139,48 @@ class EmailService {
             html,
         });
     }
+
+    async sendProWelcomeEmail(
+        to: string,
+        firstName: string,
+        planDisplayName: string,
+        endDate: Date | null
+    ): Promise<void> {
+        const appUrl = `${envs.FRONTEND_URL.replace(/\/+$/, '')}/stories`;
+        const name = firstName || 'estudiante';
+        const formattedEnd = endDate
+            ? endDate.toLocaleDateString('es-ES', { day: 'numeric', month: 'long', year: 'numeric' })
+            : 'Sin vencimiento';
+
+        const html = `
+        <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 24px; border: 1px solid #e5e7eb; border-radius: 12px;">
+            <h2 style="color: #111827;">¡Bienvenido a SimpleEnglish Pro, ${name}! 🚀</h2>
+            <p style="color: #4b5563; font-size: 16px; line-height: 1.5;">
+                Tu suscripción <strong>${planDisplayName}</strong> ya está activa. Ya tienes acceso ilimitado a todas las historias A1, A2 y B1, rutas progresivas y clips completos.
+            </p>
+            <div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 10px; padding: 14px 16px; margin: 20px 0;">
+                <p style="margin: 0; color: #334155; font-size: 14px;">
+                    <strong>Plan:</strong> ${planDisplayName}<br />
+                    <strong>Acceso activo hasta:</strong> ${formattedEnd}
+                </p>
+            </div>
+            <div style="text-align: center; margin: 28px 0;">
+                <a href="${appUrl}" style="background-color: #2563eb; color: #ffffff; padding: 14px 28px; text-decoration: none; border-radius: 8px; font-weight: bold; font-size: 16px;">
+                    Ir a mis historias Pro
+                </a>
+            </div>
+            <p style="color: #6b7280; font-size: 13px;">
+                Puedes gestionar o cancelar tu renovación en cualquier momento desde tu perfil en SimpleEnglish o desde tu recibo de Gumroad.
+            </p>
+        </div>
+        `;
+
+        await this.sendEmail({
+            to,
+            subject: '🎉 Tu acceso a SimpleEnglish Pro está activo',
+            html,
+        });
+    }
 }
 
 export default new EmailService();

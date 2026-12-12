@@ -99,14 +99,20 @@ class AdminSubscriptionService {
         });
     }
 
-    async assignSubscription(data: { userId: number; planId: number; durationDays?: number; paymentId?: string }) {
+    async assignSubscription(data: { userId: number; planId: number; durationDays?: number | null; lifetime?: boolean; paymentId?: string }) {
         const user = await prisma.user.findUnique({ where: { id: Number(data.userId) } });
         if (!user) throw new AppError(404, 'Usuario no encontrado');
 
         const plan = await adminSubscriptionRepository.findPlanById(Number(data.planId));
         if (!plan) throw new AppError(404, 'Plan no encontrado');
 
-        const days = data.durationDays ? Number(data.durationDays) : plan.durationDays;
+        const days = data.lifetime
+            ? null
+            : data.durationDays !== undefined && data.durationDays !== null
+              ? Number(data.durationDays)
+              : plan.durationDays > 0
+                ? plan.durationDays
+                : null;
 
         const sub = await adminSubscriptionRepository.assignOrUpdateSubscription(
             user.id,
@@ -115,7 +121,7 @@ class AdminSubscriptionService {
             data.paymentId
         );
 
-        let daysRemaining = 0;
+        let daysRemaining: number | null = null;
         if (sub.endDate) {
             const diffMs = new Date(sub.endDate).getTime() - Date.now();
             daysRemaining = Math.max(0, Math.ceil(diffMs / (1000 * 60 * 60 * 24)));

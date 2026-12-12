@@ -2,6 +2,7 @@ import storyRepository from './story.repository';
 import { prisma } from '../../config/database';
 import envs from '../../config/env';
 import AppError from '../../shared/errors/AppError';
+import { evaluateProAccess } from '../../shared/utils/proAccess';
 import { Story, StorySegment, Category, Avatar } from '@prisma/client';
 
 class StoryService {
@@ -44,14 +45,19 @@ class StoryService {
 
     private async checkSubscription(userId?: number): Promise<boolean> {
         if (!userId) return false;
-        const subscription = await prisma.subscription.findUnique({
-            where: { userId },
+        const user = await prisma.user.findUnique({
+            where: { id: userId },
+            select: {
+                id: true,
+                isStaff: true,
+                isSuperuser: true,
+                subscription: {
+                    include: { plan: true },
+                },
+            },
         });
-        if (!subscription || !subscription.isActive) return false;
-        if (subscription.endDate && new Date(subscription.endDate) < new Date()) {
-            return false;
-        }
-        return true;
+        if (!user) return false;
+        return evaluateProAccess(user, user.subscription).isPro;
     }
 
     async getStories(

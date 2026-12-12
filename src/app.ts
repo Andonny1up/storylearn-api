@@ -12,10 +12,25 @@ import progressRoutes from './modules/progress/progress.routes';
 import subscriptionRoutes from './modules/subscriptions/subscription.routes';
 import adminRoutes from './modules/admin/admin.routes';
 import routeRoutes from './modules/routes/route.routes';
+import webhookRoutes from './modules/webhooks/webhook.routes';
 
 const app = Express();
 
-app.use(Express.json());
+app.use(
+    Express.json({
+        verify: (req: any, _res, buf) => {
+            req.rawBody = buf.toString('utf8');
+        },
+    })
+);
+app.use(
+    Express.urlencoded({
+        extended: true,
+        verify: (req: any, _res, buf) => {
+            req.rawBody = buf.toString('utf8');
+        },
+    })
+);
 app.use(cors());
 
 // Registro de Rutas
@@ -26,6 +41,7 @@ app.use('/api/progress', progressRoutes);
 app.use('/api/subscriptions', subscriptionRoutes);
 app.use('/api/routes', routeRoutes);
 app.use('/api/admin', adminRoutes);
+app.use('/api/webhooks', webhookRoutes);
 
 // Endpoint de Salud
 app.get("/api/health", async (req: Request, res: Response, next: NextFunction) => {
