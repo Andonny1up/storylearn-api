@@ -6,6 +6,7 @@ import { OAuth2Client } from 'google-auth-library';
 import envs from '../../config/env';
 import AppError from '../../shared/errors/AppError';
 import emailService from '../../shared/services/email.service';
+import { buildGumroadManageUrl, evaluateProAccess } from '../../shared/utils/proAccess';
 import { User, Prisma } from '@prisma/client';
 
 const googleClient = new OAuth2Client(envs.GOOGLE_CLIENT_ID);
@@ -13,22 +14,37 @@ const googleClient = new OAuth2Client(envs.GOOGLE_CLIENT_ID);
 /** Enriquece la suscripción para el frontend (snake_case + days_remaining + plan_name) */
 function enrichSubscription(subscription: any | null | undefined) {
     if (!subscription) return null;
-    let daysRemaining = 0;
+    let daysRemaining: number | null = null;
     if (subscription.endDate) {
         const diffMs = new Date(subscription.endDate).getTime() - Date.now();
         daysRemaining = Math.max(0, Math.ceil(diffMs / (1000 * 60 * 60 * 24)));
     }
+    const manageUrl =
+        subscription.provider === 'gumroad'
+            ? buildGumroadManageUrl(
+                  subscription.providerSubscriptionId,
+                  subscription.manageUrl,
+                  envs.GUMROAD_MANAGE_FALLBACK_URL
+              )
+            : subscription.manageUrl || null;
+
     return {
         ...subscription,
         is_active: subscription.isActive,
         auto_renew: subscription.autoRenew,
         start_date: subscription.startDate,
         end_date: subscription.endDate,
+        cancelled_at: subscription.cancelledAt ?? null,
         payment_id: subscription.paymentId,
+        provider: subscription.provider ?? 'manual',
+        status: subscription.status ?? (subscription.isActive ? 'active' : 'expired'),
+        manageUrl,
+        manage_url: manageUrl,
         daysRemaining,
         days_remaining: daysRemaining,
         plan_name: subscription.plan?.name ?? null,
         planName: subscription.plan?.name ?? null,
+        displayName: subscription.plan?.displayName ?? subscription.plan?.name ?? null,
     };
 }
 
@@ -43,9 +59,13 @@ function sanitizeUser(user: any) {
         ...safeUser
     } = user;
 
+    const proAccess = evaluateProAccess(safeUser, safeUser.subscription);
+
     return {
         ...safeUser,
         email_verified: safeUser.emailVerified,
+        isPro: proAccess.isPro,
+        proAccess,
         subscription: enrichSubscription(safeUser.subscription),
     };
 }
