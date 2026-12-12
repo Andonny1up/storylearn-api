@@ -121,6 +121,10 @@ class GumroadWebhookService {
                 return c;
             }
         }
+        const subId = typeof payload?.subscription_id === 'string' ? payload.subscription_id.trim() : '';
+        if (subId) {
+            return `https://gumroad.com/subscriptions/${subId}/manage`;
+        }
         return envs.GUMROAD_MANAGE_FALLBACK_URL || 'https://app.gumroad.com/library';
     }
 

@@ -116,3 +116,22 @@ export function buildGumroadCheckoutUrl(
         return baseUrl.trim();
     }
 }
+
+/**
+ * Construye la URL directa de gestión/cancelación de una membresía en Gumroad.
+ * Usa /subscriptions/<subscription_id>/manage (que soporta Magic Link automático
+ * incluso para compradores invitados sin cuenta de Gumroad).
+ */
+export function buildGumroadManageUrl(
+    providerSubscriptionId: string | null | undefined,
+    storedManageUrl: string | null | undefined,
+    fallbackUrl: string
+): string {
+    if (providerSubscriptionId && providerSubscriptionId.trim()) {
+        return `https://gumroad.com/subscriptions/${providerSubscriptionId.trim()}/manage`;
+    }
+    if (storedManageUrl && storedManageUrl.startsWith('https://')) {
+        return storedManageUrl;
+    }
+    return fallbackUrl;
+}

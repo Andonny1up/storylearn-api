@@ -1,7 +1,7 @@
 import userRepository from "./user.repository";
 import progressService from "../progress/progress.service";
 import envs from "../../config/env";
-import { evaluateProAccess } from "../../shared/utils/proAccess";
+import { buildGumroadManageUrl, evaluateProAccess } from "../../shared/utils/proAccess";
 import { Prisma } from "@prisma/client";
 import bcrypt from "bcryptjs";
 import AppError from "../../shared/errors/AppError";
@@ -17,8 +17,13 @@ function enrichSubscription(subscription: any | null | undefined) {
     }
 
     const manageUrl =
-        subscription.manageUrl ||
-        (subscription.provider === "gumroad" ? envs.GUMROAD_MANAGE_FALLBACK_URL : null);
+        subscription.provider === "gumroad"
+            ? buildGumroadManageUrl(
+                  subscription.providerSubscriptionId,
+                  subscription.manageUrl,
+                  envs.GUMROAD_MANAGE_FALLBACK_URL
+              )
+            : subscription.manageUrl || null;
 
     return {
         ...subscription,

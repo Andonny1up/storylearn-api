@@ -1,7 +1,7 @@
 import subscriptionRepository from './subscription.repository';
 import envs from '../../config/env';
 import AppError from '../../shared/errors/AppError';
-import { buildGumroadCheckoutUrl, evaluateProAccess } from '../../shared/utils/proAccess';
+import { buildGumroadCheckoutUrl, buildGumroadManageUrl, evaluateProAccess } from '../../shared/utils/proAccess';
 import { Plan, Subscription } from '@prisma/client';
 
 class SubscriptionService {
@@ -26,8 +26,9 @@ class SubscriptionService {
         }
 
         const manageUrl =
-            sub.manageUrl ||
-            (sub.provider === 'gumroad' ? envs.GUMROAD_MANAGE_FALLBACK_URL : null);
+            sub.provider === 'gumroad'
+                ? buildGumroadManageUrl(sub.providerSubscriptionId, sub.manageUrl, envs.GUMROAD_MANAGE_FALLBACK_URL)
+                : sub.manageUrl || null;
 
         return {
             ...sub,
@@ -106,7 +107,11 @@ class SubscriptionService {
         }
 
         if (sub.provider === 'gumroad') {
-            const manageUrl = sub.manageUrl || envs.GUMROAD_MANAGE_FALLBACK_URL;
+            const manageUrl = buildGumroadManageUrl(
+                sub.providerSubscriptionId,
+                sub.manageUrl,
+                envs.GUMROAD_MANAGE_FALLBACK_URL
+            );
             return {
                 action: 'redirect_gumroad',
                 manageUrl,
