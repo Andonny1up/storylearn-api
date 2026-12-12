@@ -47,20 +47,24 @@ class GumroadWebhookService {
         }
     }
 
-    /** Extrae user_id de url_params (anidado o plano) independientemente de cómo llegue serializado */
+    /**
+     * Extrae nuestro user_id interno únicamente desde url_params o custom_fields.
+     * IMPORTANTE: NO leer payload.user_id de nivel superior porque en webhooks de cancelación/suscripción
+     * Gumroad envía ahí su propio ID de usuario de 64 bits (ej. "9716892212135"), que desborda INT4 en Postgres.
+     */
     private extractUserIdFromPayload(payload: Record<string, any>): number | null {
         const candidates = [
             payload?.url_params?.user_id,
             payload?.['url_params[user_id]'],
             payload?.custom_fields?.user_id,
             payload?.['custom_fields[user_id]'],
-            payload?.user_id,
         ];
 
+        const MAX_PG_INT4 = 2147483647;
         for (const raw of candidates) {
             if (raw === undefined || raw === null || raw === '') continue;
             const parsed = Number(raw);
-            if (Number.isInteger(parsed) && parsed > 0) {
+            if (Number.isInteger(parsed) && parsed > 0 && parsed <= MAX_PG_INT4) {
                 return parsed;
             }
         }
@@ -68,7 +72,11 @@ class GumroadWebhookService {
     }
 
     private normalizeEmail(payload: Record<string, any>): string | null {
-        const raw = payload?.email || payload?.user_email || payload?.purchaser_email;
+        const raw =
+            payload?.purchase_email ||
+            payload?.email ||
+            payload?.user_email ||
+            payload?.purchaser_email;
         if (typeof raw !== 'string' || !raw.trim()) return null;
         return raw.trim().toLowerCase();
     }
