@@ -1,4 +1,5 @@
 import subscriptionRepository from './subscription.repository';
+import gumroadWebhookService from '../webhooks/gumroad.service';
 import envs from '../../config/env';
 import AppError from '../../shared/errors/AppError';
 import { buildGumroadCheckoutUrl, buildGumroadManageUrl, evaluateProAccess } from '../../shared/utils/proAccess';
@@ -62,8 +63,20 @@ class SubscriptionService {
     }
 
     async getMySubscriptionStatus(userId: number) {
-        const user = await subscriptionRepository.findUserForSubscription(userId);
+        let user = await subscriptionRepository.findUserForSubscription(userId);
         if (!user) throw new AppError(404, 'Usuario no encontrado');
+
+        // Reconciliación en vivo con Gumroad API para reflejar cancelaciones/reactivaciones al instante
+        if (user.subscription?.provider === 'gumroad' && user.subscription.providerSubscriptionId) {
+            const changed = await gumroadWebhookService.syncSubscriberFromApi(
+                user.id,
+                user.subscription.providerSubscriptionId
+            );
+            if (changed) {
+                const refreshed = await subscriptionRepository.findUserForSubscription(userId);
+                if (refreshed) user = refreshed;
+            }
+        }
 
         const proAccess = evaluateProAccess(user, user.subscription);
         const plans = await this.getPlans({ id: user.id, email: user.email });

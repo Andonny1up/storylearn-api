@@ -342,7 +342,13 @@ class GumroadWebhookService {
 
         if (event === 'cancellation' || event === 'subscription_cancelled') {
             const existingSub = await prisma.subscription.findUnique({ where: { userId: user.id } });
-            const cancelledAt = payload?.cancelled_at ? new Date(payload.cancelled_at) : new Date();
+            const requestedAtRaw = payload?.user_requested_cancellation_at || payload?.cancelled_at;
+            const cancelledAt = requestedAtRaw ? new Date(requestedAtRaw) : new Date();
+            const futureEndRaw = payload?.cancelled_at ? new Date(payload.cancelled_at) : null;
+            const resolvedEndDate =
+                futureEndRaw && !Number.isNaN(futureEndRaw.getTime()) && futureEndRaw.getTime() > Date.now()
+                    ? futureEndRaw
+                    : existingSub?.endDate ?? null;
 
             await prisma.$transaction(async (tx) => {
                 if (existingSub) {
@@ -353,6 +359,7 @@ class GumroadWebhookService {
                             autoRenew: false,
                             status: 'cancelled',
                             cancelledAt: Number.isNaN(cancelledAt.getTime()) ? new Date() : cancelledAt,
+                            ...(resolvedEndDate ? { endDate: resolvedEndDate } : {}),
                         },
                     });
                 }
@@ -365,7 +372,7 @@ class GumroadWebhookService {
                         provider: 'gumroad',
                         providerEventId,
                         startDate: existingSub?.startDate ?? new Date(),
-                        endDate: existingSub?.endDate ?? null,
+                        endDate: resolvedEndDate,
                         amountPaid: null,
                         currency,
                         rawPayload: rawJson,
@@ -449,6 +456,109 @@ class GumroadWebhookService {
         }
 
         return { handled: false, event, userId: user.id, reason: 'unhandled_event_type' };
+    }
+
+    /**
+     * Reconcilia en vivo el estado de una suscripción de Gumroad consultando GET /v2/subscribers/:id.
+     * Cubre casos donde Gumroad retrasa un webhook o no dispara cancellation en compras de prueba.
+     */
+    async syncSubscriberFromApi(userId: number, providerSubscriptionId: string): Promise<boolean> {
+        const token = envs.GUMROAD_ACCESS_TOKEN.trim();
+        if (!token || !providerSubscriptionId.trim()) return false;
+
+        try {
+            const controller = new AbortController();
+            const timeout = setTimeout(() => controller.abort(), 3500);
+            const url = `https://api.gumroad.com/v2/subscribers/${encodeURIComponent(
+                providerSubscriptionId.trim()
+            )}?access_token=${encodeURIComponent(token)}`;
+
+            const response = await fetch(url, { signal: controller.signal });
+            clearTimeout(timeout);
+            if (!response.ok) return false;
+
+            const json = (await response.json()) as { success?: boolean; subscriber?: Record<string, any> };
+            const sub = json?.subscriber;
+            if (!json?.success || !sub) return false;
+
+            const existing = await prisma.subscription.findUnique({ where: { userId } });
+            if (!existing || existing.provider !== 'gumroad') return false;
+
+            const grStatus = String(sub.status || '').toLowerCase();
+            const endedAt = sub.ended_at ? new Date(sub.ended_at) : null;
+            const requestedCancelAt = sub.user_requested_cancellation_at
+                ? new Date(sub.user_requested_cancellation_at)
+                : null;
+            const cancelledAtDate = sub.cancelled_at ? new Date(sub.cancelled_at) : null;
+
+            const now = Date.now();
+            const isEnded =
+                Boolean(endedAt && !Number.isNaN(endedAt.getTime()) && endedAt.getTime() <= now) ||
+                grStatus === 'cancelled' ||
+                grStatus === 'fixed_subscription_period_ended' ||
+                grStatus === 'failed_payment';
+
+            const isPendingCancel =
+                !isEnded && (grStatus === 'pending_cancellation' || Boolean(requestedCancelAt));
+
+            if (isEnded) {
+                if (existing.isActive || existing.status !== 'expired') {
+                    await prisma.subscription.update({
+                        where: { userId },
+                        data: {
+                            isActive: false,
+                            autoRenew: false,
+                            status: 'expired',
+                            endDate: endedAt || new Date(),
+                        },
+                    });
+                    return true;
+                }
+                return false;
+            }
+
+            if (isPendingCancel) {
+                const resolvedEndDate =
+                    cancelledAtDate && !Number.isNaN(cancelledAtDate.getTime()) && cancelledAtDate.getTime() > now
+                        ? cancelledAtDate
+                        : existing.endDate;
+
+                if (existing.autoRenew || existing.status !== 'cancelled') {
+                    await prisma.subscription.update({
+                        where: { userId },
+                        data: {
+                            isActive: true,
+                            autoRenew: false,
+                            status: 'cancelled',
+                            cancelledAt: requestedCancelAt || new Date(),
+                            ...(resolvedEndDate ? { endDate: resolvedEndDate } : {}),
+                        },
+                    });
+                    return true;
+                }
+                return false;
+            }
+
+            if (grStatus === 'alive') {
+                if (!existing.autoRenew || existing.status !== 'active' || !existing.isActive) {
+                    await prisma.subscription.update({
+                        where: { userId },
+                        data: {
+                            isActive: true,
+                            autoRenew: true,
+                            status: 'active',
+                            cancelledAt: null,
+                        },
+                    });
+                    return true;
+                }
+            }
+
+            return false;
+        } catch (error) {
+            console.warn('[GumroadSync] No se pudo reconciliar suscripción con Gumroad API:', error);
+            return false;
+        }
     }
 }
 
